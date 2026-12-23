@@ -109,3 +109,4 @@ func _physics_process(delta: float) -> void:
 	velocity.x = direction.x * speed
 	velocity.z = direction.z * speed
 	move_and_slide()
+	animate_visual(delta, input.length() > 0.1)
