@@ -58,6 +58,24 @@ func is_host() -> bool:
 func is_connected_to_session() -> bool:
 	return _peer != null and multiplayer.get_connection_status() == MultiplayerAPI.CONNECTION_CONNECTED
 
+func is_connection_pending() -> bool:
+	return _peer != null and multiplayer.get_connection_status() == MultiplayerAPI.CONNECTION_CONNECTING
+
+func get_connection_status() -> int:
+	if _peer == null:
+		return MultiplayerAPI.CONNECTION_DISCONNECTED
+	return multiplayer.get_connection_status()
+
+func local_peer_id() -> int:
+	if _peer == null:
+		return 0
+	return multiplayer.get_unique_id()
+
+func peer_count() -> int:
+	if _peer == null:
+		return 0
+	return multiplayer.get_peers().size()
+
 func connected_peer_ids() -> PackedInt32Array:
 	if _peer == null:
 		return PackedInt32Array()

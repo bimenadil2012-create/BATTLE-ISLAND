@@ -8,6 +8,19 @@ func _initialize() -> void:
 func _run() -> void:
 	var session := LanSession.new()
 	root.add_child(session)
+
+	# Reject invalid input without leaving a live peer behind.
+	var invalid_port: Error = session.host(80, 2)
+	if invalid_port != ERR_INVALID_PARAMETER or session.get_connection_status() != MultiplayerAPI.CONNECTION_DISCONNECTED:
+		push_error("LAN host accepted an invalid port or left a peer active")
+		quit(1)
+		return
+	var invalid_address: Error = session.join("   ", 24567)
+	if invalid_address != ERR_INVALID_PARAMETER or session.get_connection_status() != MultiplayerAPI.CONNECTION_DISCONNECTED:
+		push_error("LAN client accepted an empty address or left a peer active")
+		quit(1)
+		return
+
 	var result: Error = session.host(24567, 2)
 	if result != OK:
 		push_error("LAN host smoke test failed: %s" % error_string(result))
@@ -17,15 +30,16 @@ func _run() -> void:
 		push_error("LAN session did not enter host state")
 		quit(1)
 		return
-	if not session.connected_peer_ids().is_empty():
-		push_error("Fresh LAN host unexpectedly has connected peers")
-		quit(1)
+	if session.local_peer_id() != 1 or session.peer_count() != 0 or not session.connected_peer_ids().is_empty():
+		push_error("Fresh LAN host reported unexpected peer state")
 		session.close()
-		return
-	session.close()
-	if session.is_host():
-		push_error("LAN session remained active after close")
 		quit(1)
 		return
-	print("LAN transport host/close smoke test passed")
+
+	session.close()
+	if session.is_host() or session.local_peer_id() != 0 or session.peer_count() != 0:
+		push_error("LAN session retained state after close")
+		quit(1)
+		return
+	print("LAN transport validation and host/close smoke tests passed")
 	quit(0)
