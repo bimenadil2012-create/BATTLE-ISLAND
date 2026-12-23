@@ -49,6 +49,7 @@ func _ready() -> void:
 	add_child(zone)
 	zone.start(Settings.player_count)
 	_build_audio()
+	_setup_lan_match()
 
 	add_child(_layer)
 	hud = Hud.new()
@@ -199,6 +200,118 @@ func _process(delta: float) -> void:
 	if not over:
 		_frames += 1
 		_frame_time += delta
+	_step_lan_sync(delta)
+
+# Multiplayer movement is server-authoritative; combat/state sync is a later phase.
+var _lan_sync: Node
+var _lan_remote_players: Dictionary = {}
+var _lan_snapshot_timer := 0.0
+
+func _setup_lan_match() -> void:
+	if multiplayer.multiplayer_peer == null:
+		return
+	_lan_sync = Node.new()
+	_lan_sync.set_script(load("res://scripts/lan_match_sync.gd"))
+	_lan_sync.name = "LANMatchSync"
+	add_child(_lan_sync)
+	_lan_sync.player_input_received.connect(_on_lan_player_input)
+	_lan_sync.snapshot_received.connect(_on_lan_snapshot)
+	if LANSession.is_host():
+		LANSession.peer_joined.connect(_on_lan_peer_joined)
+		LANSession.peer_left.connect(_on_lan_peer_left)
+		for peer_id in LANSession.connected_peer_ids():
+			_add_lan_remote_player(peer_id)
+
+func _add_lan_remote_player(peer_id: int) -> void:
+	if _lan_remote_players.has(peer_id):
+		return
+	var avatar := Node3D.new()
+	avatar.name = "RemotePlayer_%d" % peer_id
+	var mesh_instance := MeshInstance3D.new()
+	var mesh := CapsuleMesh.new()
+	mesh.radius = 0.35
+	mesh.height = 1.8
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color("4b91d1")
+	material.roughness = 0.8
+	mesh.material = material
+	mesh_instance.mesh = mesh
+	avatar.add_child(mesh_instance)
+	add_child(avatar)
+	avatar.global_position = player.global_position + Vector3(2.0 + _lan_remote_players.size(), 0.0, 2.0)
+	_lan_remote_players[peer_id] = avatar
+
+func _on_lan_peer_joined(peer_id: int) -> void:
+	if LANSession.is_host():
+		_add_lan_remote_player(peer_id)
+
+func _on_lan_peer_left(peer_id: int) -> void:
+	if _lan_remote_players.has(peer_id):
+		var avatar: Node3D = _lan_remote_players[peer_id]
+		avatar.queue_free()
+		_lan_remote_players.erase(peer_id)
+
+func _on_lan_player_input(peer_id: int, movement: Vector2, yaw: float, _pitch: float) -> void:
+	if not LANSession.is_host() or not _lan_remote_players.has(peer_id):
+		return
+	var avatar: Node3D = _lan_remote_players[peer_id]
+	avatar.rotation.y = yaw
+	var direction := avatar.transform.basis * Vector3(movement.x, 0.0, movement.y)
+	avatar.global_position += direction * 5.5 * get_physics_process_delta_time()
+	avatar.global_position.y = map.height(avatar.global_position.x, avatar.global_position.z) + 0.9
+
+func _step_lan_sync(delta: float) -> void:
+	if _lan_sync == null or not LANSession.is_host():
+		return
+	_lan_snapshot_timer += delta
+	if _lan_snapshot_timer < 0.066:
+		return
+	_lan_snapshot_timer = 0.0
+	var actors: Array = []
+	if player and player.alive:
+		actors.append({"id": 1, "position": player.global_position, "yaw": player.rotation.y, "health": player.health, "alive": true})
+	for peer_id in _lan_remote_players:
+		var avatar: Node3D = _lan_remote_players[peer_id]
+		actors.append({"id": int(peer_id), "position": avatar.global_position, "yaw": avatar.rotation.y, "health": 100.0, "alive": true})
+	_lan_sync.broadcast_snapshot(actors)
+
+func _on_lan_snapshot(snapshot: Dictionary) -> void:
+	if LANSession.is_host():
+		return
+	var local_id := LANSession.local_peer_id()
+	for actor: Dictionary in snapshot.actors:
+		var actor_id: int = actor.id
+		if actor_id == local_id:
+			if player and player.alive:
+				player.global_position = player.global_position.lerp(actor.position, 0.35)
+			continue
+		if not _lan_remote_players.has(actor_id):
+			var avatar := Node3D.new()
+			avatar.name = "RemotePlayer_%d" % actor_id
+			var mesh_instance := MeshInstance3D.new()
+			var mesh := CapsuleMesh.new()
+			mesh.radius = 0.35
+			mesh.height = 1.8
+			var material := StandardMaterial3D.new()
+			material.albedo_color = Color("4b91d1")
+			mesh.material = material
+			mesh_instance.mesh = mesh
+			avatar.add_child(mesh_instance)
+			add_child(avatar)
+			_lan_remote_players[actor_id] = avatar
+		var remote: Node3D = _lan_remote_players[actor_id]
+		remote.global_position = remote.global_position.lerp(actor.position, 0.55)
+		remote.rotation.y = lerp_angle(remote.rotation.y, actor.yaw, 0.55)
+	var visible_ids: Dictionary = {}
+	for actor: Dictionary in snapshot.actors:
+		if int(actor.id) != local_id:
+			visible_ids[int(actor.id)] = true
+	for actor_id in _lan_remote_players.keys():
+		if not visible_ids.has(actor_id):
+			var stale: Node3D = _lan_remote_players[actor_id]
+			stale.queue_free()
+			_lan_remote_players.erase(actor_id)
+
 
 func damage_scale(shooter: Node, victim: Object) -> float:
 	return BOT_DAMAGE[Settings.difficulty] if victim == player and shooter != player else 1.0
@@ -409,3 +522,8 @@ func _build_sky() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 35.0
 	add_child(sun)
+
+func send_lan_input(movement: Vector2, yaw: float, pitch: float) -> void:
+	if _lan_sync == null or LANSession.is_host() or not LANSession.is_connected_to_session():
+		return
+	_lan_sync.send_player_input(movement, yaw, pitch)
