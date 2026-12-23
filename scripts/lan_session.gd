@@ -1,0 +1,81 @@
+extends Node
+## طبقة نقل LAN باستخدام ENet. لا تبدأ المباراة ولا تدّعي مزامنة اللعب بعد.
+signal peer_joined(peer_id: int)
+signal peer_left(peer_id: int)
+signal connection_status_changed(status: int)
+
+const DEFAULT_PORT := 24567
+const MAX_CLIENTS := 8
+
+var _peer: ENetMultiplayerPeer
+
+func _ready() -> void:
+	multiplayer.peer_connected.connect(_on_peer_connected)
+	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	multiplayer.connected_to_server.connect(_on_connected_to_server)
+	multiplayer.connection_failed.connect(_on_connection_failed)
+	multiplayer.server_disconnected.connect(_on_server_disconnected)
+
+## ينشئ غرفة ENet محلية. استدعاؤها من المضيف فقط.
+func host(port: int = DEFAULT_PORT, max_clients: int = MAX_CLIENTS) -> Error:
+	close()
+	if port < 1024 or port > 65535 or max_clients < 1 or max_clients > MAX_CLIENTS:
+		return ERR_INVALID_PARAMETER
+	var candidate := ENetMultiplayerPeer.new()
+	var result := candidate.create_server(port, max_clients)
+	if result != OK:
+		return result
+	_peer = candidate
+	multiplayer.multiplayer_peer = _peer
+	connection_status_changed.emit(multiplayer.get_connection_status())
+	return OK
+
+## يتصل بعنوان المضيف على نفس Wi-Fi أو نقطة الاتصال.
+func join(address: String, port: int = DEFAULT_PORT) -> Error:
+	close()
+	var host_address := address.strip_edges()
+	if host_address.is_empty() or port < 1024 or port > 65535:
+		return ERR_INVALID_PARAMETER
+	var candidate := ENetMultiplayerPeer.new()
+	var result := candidate.create_client(host_address, port)
+	if result != OK:
+		return result
+	_peer = candidate
+	multiplayer.multiplayer_peer = _peer
+	connection_status_changed.emit(multiplayer.get_connection_status())
+	return OK
+
+func close() -> void:
+	multiplayer.multiplayer_peer = null
+	if _peer:
+		_peer.close()
+	_peer = null
+	connection_status_changed.emit(MultiplayerAPI.CONNECTION_DISCONNECTED)
+
+func is_host() -> bool:
+	return _peer != null and multiplayer.is_server()
+
+func is_connected_to_session() -> bool:
+	return _peer != null and multiplayer.get_connection_status() == MultiplayerAPI.CONNECTION_CONNECTED
+
+func connected_peer_ids() -> PackedInt32Array:
+	if _peer == null:
+		return PackedInt32Array()
+	return multiplayer.get_peers()
+
+func _on_peer_connected(peer_id: int) -> void:
+	peer_joined.emit(peer_id)
+	connection_status_changed.emit(multiplayer.get_connection_status())
+
+func _on_peer_disconnected(peer_id: int) -> void:
+	peer_left.emit(peer_id)
+	connection_status_changed.emit(multiplayer.get_connection_status())
+
+func _on_connected_to_server() -> void:
+	connection_status_changed.emit(multiplayer.get_connection_status())
+
+func _on_connection_failed() -> void:
+	close()
+
+func _on_server_disconnected() -> void:
+	close()
