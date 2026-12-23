@@ -6,9 +6,6 @@ signal peer_left(peer_id: int)
 signal connection_status_changed(status: int)
 signal match_started
 
-var match_map_id := "island"
-var match_player_count := 40
-
 const DEFAULT_PORT := 24567
 const MAX_CLIENTS := 8
 
@@ -48,20 +45,16 @@ func join(address: String, port: int = DEFAULT_PORT) -> Error:
 	connection_status_changed.emit(multiplayer.get_connection_status())
 	return OK
 
-func start_match(map_id: String = "island", player_count: int = 40) -> void:
+func start_match() -> void:
 	if not is_host():
 		return
-	match_map_id = map_id
-	match_player_count = clampi(player_count, 10, 40)
-	_rpc_start_match.rpc(match_map_id, match_player_count)
+	_rpc_start_match.rpc()
 	match_started.emit()
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_start_match(map_id: String, player_count: int) -> void:
+func _rpc_start_match() -> void:
 	if multiplayer.is_server():
 		return
-	match_map_id = map_id
-	match_player_count = clampi(player_count, 10, 40)
 	match_started.emit()
 
 func close() -> void:

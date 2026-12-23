@@ -129,14 +129,11 @@ func _update_lan_status() -> void:
 
 func _start_lan_match() -> void:
 	if LANSession.is_host():
-		LANSession.start_match(Settings.map_id, Settings.player_count)
+		LANSession.start_match()
 
 func _on_lan_match_started() -> void:
 	if page == "lobby":
 		page = "loading"
-		Settings.map_id = LANSession.match_map_id if IslandMap.MAPS.has(LANSession.match_map_id) else "island"
-		Settings.player_count = LANSession.match_player_count
-		Settings.save_all()
 		get_tree().change_scene_to_file(GAME)
 
 func _leave_lobby() -> void:
