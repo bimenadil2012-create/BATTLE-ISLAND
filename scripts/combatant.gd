@@ -1,0 +1,156 @@
+extends CharacterBody3D
+## أساس مشترك بين اللاعب والـ Bots: الصحة والدرع والأسلحة وإطلاق النار.
+
+const Weapons := preload("res://scripts/weapons.gd")
+const STAND_HEIGHT := 1.8
+const CROUCH_HEIGHT := 1.1
+const MAX_MEDKITS := 5
+
+var game: Node
+var health := 100.0
+var armor := 0.0
+var medkits := 0
+var kills := 0
+var alive := true
+var crouching := false
+## لكل سلاح: الطلقات في الخزنة والاحتياطي.
+var guns: Dictionary = {}
+var current := ""
+var cooldown := 0.0
+var reload_left := 0.0
+var heal_left := 0.0
+
+var _shape := CapsuleShape3D.new()
+var _collider := CollisionShape3D.new()
+var body_mesh := MeshInstance3D.new()
+
+func setup_body(color: Color) -> void:
+	collision_layer = 2
+	collision_mask = 1
+	_shape.radius = 0.35
+	_collider.shape = _shape
+	add_child(_collider)
+	var mesh := CapsuleMesh.new()
+	mesh.radius = 0.35
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	mesh.material = material
+	body_mesh.mesh = mesh
+	add_child(body_mesh)
+	var visor := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.4, 0.14, 0.1)
+	visor.mesh = box
+	visor.position = Vector3(0, 0.55, -0.33)
+	body_mesh.add_child(visor)
+	set_height(STAND_HEIGHT)
+
+## أصل الشخصية عند قدميها.
+func set_height(height: float) -> void:
+	_shape.height = height
+	_collider.position.y = height / 2.0
+	(body_mesh.mesh as CapsuleMesh).height = height
+	body_mesh.position.y = height / 2.0
+
+func eye() -> Vector3:
+	return global_position + Vector3.UP * ((CROUCH_HEIGHT if crouching else STAND_HEIGHT) - 0.2)
+
+func center() -> Vector3:
+	return global_position + Vector3.UP * (0.55 if crouching else 0.95)
+
+func give_gun(id: String, rounds: int) -> void:
+	var data: Dictionary = Weapons.DATA[id]
+	if guns.has(id):
+		guns[id].reserve += rounds
+	else:
+		var loaded := mini(rounds, int(data.mag))
+		guns[id] = {"mag": loaded, "reserve": rounds - loaded}
+		if current == "" or current == "pistol":
+			switch_to(id)
+
+func switch_to(id: String) -> void:
+	current = id
+	reload_left = 0.0
+	cooldown = 0.25
+
+func next_gun() -> void:
+	var ids := guns.keys()
+	if ids.size() > 1:
+		switch_to(ids[(ids.find(current) + 1) % ids.size()])
+
+func start_reload() -> void:
+	if current == "" or reload_left > 0.0:
+		return
+	var gun: Dictionary = guns[current]
+	if gun.reserve > 0 and gun.mag < int(Weapons.DATA[current].mag):
+		reload_left = Weapons.DATA[current].reload
+		heal_left = 0.0
+
+func start_heal() -> void:
+	if medkits > 0 and health < 100.0 and heal_left <= 0.0:
+		heal_left = 3.0
+		reload_left = 0.0
+
+func tick_timers(delta: float) -> void:
+	cooldown = maxf(cooldown - delta, 0.0)
+	if reload_left > 0.0:
+		reload_left -= delta
+		if reload_left <= 0.0:
+			var gun: Dictionary = guns[current]
+			var moved := mini(int(Weapons.DATA[current].mag) - gun.mag, gun.reserve)
+			gun.mag += moved
+			gun.reserve -= moved
+	if heal_left > 0.0:
+		heal_left -= delta
+		if heal_left <= 0.0:
+			medkits -= 1
+			health = minf(health + 60.0, 100.0)
+
+## يطلق النار نحو نقطة. يعيد true إذا خرجت طلقة.
+func fire_at(target: Vector3, extra_spread: float) -> bool:
+	if not alive or current == "" or cooldown > 0.0 or reload_left > 0.0:
+		return false
+	var gun: Dictionary = guns[current]
+	if gun.mag <= 0:
+		start_reload()
+		return false
+	var data: Dictionary = Weapons.DATA[current]
+	gun.mag -= 1
+	cooldown = data.interval
+	heal_left = 0.0
+	var from := eye()
+	var direction := (target - from).normalized()
+	var spread: float = data.spread + extra_spread
+	for i in int(data.pellets):
+		var offset := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * spread
+		var to: Vector3 = from + (direction + offset).normalized() * float(data.range)
+		var query := PhysicsRayQueryParameters3D.create(from, to, 3, [get_rid()])
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			to = hit.position
+			var other: Object = hit.collider
+			if other.has_method("take_damage"):
+				other.take_damage(data.damage, self)
+		if i == 0:
+			game.tracer(from + direction * 0.8 - Vector3.UP * 0.2, to)
+	game.noise(self, data.pitch)
+	return true
+
+func take_damage(amount: float, source: Node) -> void:
+	if not alive:
+		return
+	if source and armor > 0.0:
+		var absorbed := minf(amount * 0.5, armor)
+		armor -= absorbed
+		amount -= absorbed
+	health -= amount
+	on_hurt(source)
+	if health <= 0.0:
+		health = 0.0
+		alive = false
+		if source:
+			source.kills += 1
+		game.on_death(self, source)
+
+func on_hurt(_source: Node) -> void:
+	pass

@@ -1,38 +1,46 @@
 extends Control
-## أزرار اللمس: عصا حركة (النصف الأيسر)، سحب للنظر (النصف الأيمن)، وأزرار.
-## تدعم أكثر من إصبع في نفس الوقت.
+## أزرار اللمس. مواضعها وأحجامها وشفافيتها من الإعدادات.
 
-signal jump_pressed
-signal crouch_pressed
-signal view_pressed
-signal menu_pressed
+signal action(id: String)
 signal looked(delta: Vector2)
 
-const STICK_RADIUS := 110.0
-const BUTTON_RADIUS := 62.0
+const Settings := preload("res://scripts/settings.gd")
+const LABELS := {
+	"fire": "ضرب", "aim": "تصويب", "jump": "قفز", "crouch": "انحناء", "reload": "تلقيم",
+	"switch": "سلاح", "heal": "علاج", "view": "منظور", "menu": "رجوع",
+}
 
-## اتجاه الحركة، طوله من 0 إلى 1.
 var move := Vector2.ZERO
-var crouching := false
+var firing := false
+var active: Dictionary = {}
+## وضع تعديل أماكن الأزرار.
+var editing := false
+var selected := ""
 
-var _stick_finger := -1
-var _look_finger := -1
+var _fingers: Dictionary = {}
 var _stick_origin := Vector2.ZERO
 var _stick_knob := Vector2.ZERO
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	Settings.load_all()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	resized.connect(queue_redraw)
 
-## مواضع الأزرار حسب حجم الشاشة.
-func button_positions() -> Dictionary:
-	return {
-		"jump": Vector2(size.x - 150, size.y - 260),
-		"crouch": Vector2(size.x - 310, size.y - 130),
-		"view": Vector2(size.x - 130, 110),
-		"menu": Vector2(110, 90),
-	}
+func spot(id: String) -> Vector2:
+	var entry: Array = Settings.layout[id]
+	return Vector2(entry[0] * size.x, entry[1] * size.y)
+
+func radius(id: String) -> float:
+	return Settings.layout[id][2]
+
+func _hit(at: Vector2) -> String:
+	for id: String in LABELS:
+		if at.distance_to(spot(id)) <= radius(id) * 1.1:
+			return id
+	if at.distance_to(spot("stick")) <= radius("stick"):
+		return "stick"
+	return ""
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -40,58 +48,77 @@ func _input(event: InputEvent) -> void:
 			_press(event.index, event.position)
 		else:
 			_release(event.index)
-	elif event is InputEventScreenDrag:
-		if event.index == _stick_finger:
-			var offset: Vector2 = (event.position - _stick_origin).limit_length(STICK_RADIUS)
-			_stick_knob = _stick_origin + offset
-			move = offset / STICK_RADIUS
-			queue_redraw()
-		elif event.index == _look_finger:
-			looked.emit(event.relative)
+	elif event is InputEventScreenDrag and _fingers.has(event.index):
+		_drag(event)
 
 func _press(finger: int, at: Vector2) -> void:
-	var buttons := button_positions()
-	for id: String in buttons:
-		if at.distance_to(buttons[id]) <= BUTTON_RADIUS * 1.15:
-			match id:
-				"jump": jump_pressed.emit()
-				"crouch": crouch_pressed.emit()
-				"view": view_pressed.emit()
-				"menu": menu_pressed.emit()
+	var id := _hit(at)
+	if editing:
+		if id != "":
+			selected = id
+			_fingers[finger] = "edit"
+			action.emit("selected")
+			queue_redraw()
+		return
+	var role := id
+	if id == "stick" or (id == "" and at.x < size.x * 0.5):
+		if _fingers.values().has("stick"):
 			return
-	if at.x < size.x * 0.5 and _stick_finger == -1:
-		_stick_finger = finger
+		role = "stick"
 		_stick_origin = at
 		_stick_knob = at
-	elif at.x >= size.x * 0.5 and _look_finger == -1:
-		_look_finger = finger
+	elif id == "":
+		role = "look"
+	elif id == "fire":
+		firing = true
+	else:
+		action.emit(id)
+	_fingers[finger] = role
+	queue_redraw()
+
+func _drag(event: InputEventScreenDrag) -> void:
+	match _fingers[event.index]:
+		"edit":
+			Settings.layout[selected][0] = clampf(event.position.x / size.x, 0.03, 0.97)
+			Settings.layout[selected][1] = clampf(event.position.y / size.y, 0.05, 0.95)
+		"stick":
+			var offset := (event.position - _stick_origin).limit_length(radius("stick"))
+			_stick_knob = _stick_origin + offset
+			move = offset / radius("stick")
+		"look", "fire":
+			# يمكن تحريك الكاميرا أثناء الضغط على زر الضرب.
+			looked.emit(event.relative)
+			return
 	queue_redraw()
 
 func _release(finger: int) -> void:
-	if finger == _stick_finger:
-		_stick_finger = -1
+	var role: String = _fingers.get(finger, "")
+	_fingers.erase(finger)
+	if role == "stick":
 		move = Vector2.ZERO
-	elif finger == _look_finger:
-		_look_finger = -1
+	elif role == "fire":
+		firing = false
 	queue_redraw()
 
-## يلغي كل اللمسات (عند خروج التطبيق للخلفية).
 func reset() -> void:
-	_release(_stick_finger)
-	_release(_look_finger)
+	for finger: int in _fingers.keys():
+		_release(finger)
 
 func _draw() -> void:
-	var idle := _stick_finger == -1
-	var origin := Vector2(230, size.y - 210) if idle else _stick_origin
-	var knob := origin if idle else _stick_knob
-	draw_circle(origin, STICK_RADIUS, Color(1, 1, 1, 0.15))
-	draw_circle(knob, 48, Color(1, 1, 1, 0.45))
-	var labels := {"jump": "قفز", "crouch": "انحناء", "view": "منظور", "menu": "رجوع"}
-	var buttons := button_positions()
+	var alpha := Settings.opacity
+	var held := _fingers.values().has("stick")
+	var origin := _stick_origin if held else spot("stick")
+	draw_circle(origin, radius("stick"), Color(1, 1, 1, alpha * 0.3))
+	draw_circle(_stick_knob if held else origin, radius("stick") * 0.45, Color(1, 1, 1, alpha * 0.8))
 	var font := get_theme_default_font()
-	for id: String in buttons:
-		var at: Vector2 = buttons[id]
-		var active := id == "crouch" and crouching
-		draw_circle(at, BUTTON_RADIUS, Color(1, 0.7, 0.2, 0.6) if active else Color(0, 0, 0, 0.4))
-		draw_string(font, at + Vector2(-BUTTON_RADIUS, 10), labels[id],
-			HORIZONTAL_ALIGNMENT_CENTER, BUTTON_RADIUS * 2, 28)
+	for id: String in LABELS:
+		var at := spot(id)
+		var r := radius(id)
+		var color := Color(0.8, 0.2, 0.1, alpha) if id == "fire" else Color(0, 0, 0, alpha * 0.75)
+		if active.get(id, false):
+			color = Color(1, 0.7, 0.2, alpha)
+		draw_circle(at, r, color)
+		draw_string(font, at + Vector2(-r, 9), LABELS[id], HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 0.45),
+			Color(1, 1, 1, minf(alpha + 0.3, 1.0)))
+	if editing and selected != "":
+		draw_arc(spot(selected), radius(selected) + 6, 0, TAU, 48, Color.YELLOW, 4)

@@ -1,41 +1,196 @@
 extends Node3D
-## ساحة تدريب لاختبار الحركة (ليست الخريطة النهائية).
+## المباراة: الخريطة واللاعبين والعناصر والنتيجة.
 
+const Settings := preload("res://scripts/settings.gd")
+const UI := preload("res://scripts/ui.gd")
 const Player := preload("res://scripts/player.gd")
+const Bot := preload("res://scripts/bot.gd")
+const IslandMap := preload("res://scripts/island_map.gd")
+const Zone := preload("res://scripts/zone.gd")
+const Loot := preload("res://scripts/loot.gd")
 const TouchControls := preload("res://scripts/touch_controls.gd")
+const Hud := preload("res://scripts/hud.gd")
 const MENU := "res://scenes/main_menu.tscn"
+## ثوانٍ في البداية لا يطلق فيها الخصوم النار.
+const GRACE := 15.0
 
 var player: CharacterBody3D
 var controls: Control
+var hud: Control
+var map: Node3D
+var zone: Node3D
+var fighters: Array = []
+var loot: Array = []
+var elapsed := 0.0
+var over := false
+var _slow := 0.0
+var _layer := CanvasLayer.new()
+var _sounds: Array[AudioStreamPlayer3D] = []
+var _shot: AudioStreamWAV
 
 func _ready() -> void:
-	_build_world()
-	var layer := CanvasLayer.new()
-	add_child(layer)
+	Settings.load_all()
+	_build_sky()
+	map = IslandMap.new()
+	add_child(map)
+	map.build()
+	zone = Zone.new()
+	add_child(zone)
+	zone.start(Settings.player_count)
+	_build_audio()
+
+	add_child(_layer)
+	hud = Hud.new()
+	hud.game = self
 	controls = TouchControls.new()
-	layer.add_child(controls)
-
-	player = Player.new()
-	player.controls = controls
-	player.position = Vector3(0, 0.1, 8)
-	add_child(player)
-
+	_spawn_fighters(Settings.player_count)
+	_spawn_loot()
+	_layer.add_child(hud)
+	_layer.add_child(controls)
 	controls.looked.connect(player.look)
-	controls.jump_pressed.connect(_on_jump)
-	controls.crouch_pressed.connect(_on_crouch)
-	controls.view_pressed.connect(player.toggle_view)
-	controls.menu_pressed.connect(_to_menu)
+	controls.action.connect(_on_action)
 
-func _on_jump() -> void:
-	player.jump()
-	_sync_crouch()
+func _spawn_points(amount: int) -> Array[Vector3]:
+	var points: Array[Vector3] = []
+	var gap := 14.0
+	var tries := 0
+	while points.size() < amount:
+		tries += 1
+		if tries % 300 == 0:
+			gap *= 0.8
+		var x := randf_range(-75, 75)
+		var z := randf_range(-75, 75)
+		if not map.is_land(x, z):
+			continue
+		var p := Vector3(x, map.height(x, z) + 0.3, z)
+		var free := true
+		for other in points:
+			free = free and other.distance_to(p) > gap
+		for at: Vector3 in map.obstacles:
+			free = free and Vector2(at.x - x, at.z - z).length() > 2.0
+		for house: Vector2 in map.HOUSES:
+			free = free and Vector2(x, z).distance_to(house) > 6.0
+		if free:
+			points.append(p)
+	return points
 
-func _on_crouch() -> void:
-	player.toggle_crouch()
-	_sync_crouch()
+func _spawn_fighters(amount: int) -> void:
+	var points := _spawn_points(amount)
+	for i in amount:
+		var fighter: CharacterBody3D = Player.new() if i == 0 else Bot.new()
+		fighter.game = self
+		fighter.position = points[i]
+		if i == 0:
+			player = fighter
+			player.controls = controls
+		else:
+			fighter.level = Settings.difficulty
+		add_child(fighter)
+		fighter.give_gun("pistol", 36)
+		fighters.append(fighter)
 
-func _sync_crouch() -> void:
-	controls.crouching = player.crouching
+func _spawn_loot() -> void:
+	var kinds := ["rifle", "shotgun", "medkit", "armor", "medkit", "rifle"]
+	var places: Array[Vector3] = []
+	for house: Vector2 in map.HOUSES:
+		for offset in [Vector2(-2.5, -1.5), Vector2(2.5, -1.5), Vector2(0, 1)]:
+			var p: Vector2 = house + offset
+			places.append(Vector3(p.x, map.height(p.x, p.y) + 0.07, p.y))
+	places.append_array(_spawn_points(50))
+	for i in places.size():
+		var item := Loot.new()
+		item.kind = kinds[i % kinds.size()]
+		item.position = places[i]
+		add_child(item)
+		loot.append(item)
+
+func nearest_loot(fighter: Node3D, reach: float) -> Node3D:
+	var best: Node3D = null
+	var nearest := reach * reach
+	for item in loot:
+		var d: float = fighter.global_position.distance_squared_to(item.global_position)
+		if d < nearest and zone.flat_distance(item.global_position) < zone.radius:
+			# لا يقصد الخصم عنصرًا لا يحتاجه.
+			if item.kind == "medkit" and fighter.medkits >= 2:
+				continue
+			if item.kind == "armor" and fighter.armor > 50.0:
+				continue
+			if fighter.guns.has(item.kind):
+				continue
+			nearest = d
+			best = item
+	return best
+
+func alive_count() -> int:
+	var count := 0
+	for fighter in fighters:
+		count += int(fighter.alive)
+	return count
+
+func _physics_process(delta: float) -> void:
+	if over:
+		return
+	elapsed += delta
+	zone.step(delta)
+	_slow -= delta
+	if _slow > 0.0:
+		return
+	_slow = 0.25
+	for door in map.doors:
+		door.update(fighters)
+	for fighter in fighters:
+		if not fighter.alive:
+			continue
+		if zone.flat_distance(fighter.global_position) > zone.radius:
+			fighter.take_damage(zone.damage * 0.25, null)
+		# حماية من السقوط خارج العالم.
+		if fighter.global_position.y < -12.0:
+			fighter.global_position.y = map.height(fighter.global_position.x, fighter.global_position.z) + 1.0
+		if not fighter.alive:
+			continue
+		for item in loot.duplicate():
+			if fighter.global_position.distance_squared_to(item.global_position) < 2.6 and item.take(fighter):
+				loot.erase(item)
+				item.queue_free()
+
+func on_death(victim: Node, _killer: Node) -> void:
+	victim.collision_layer = 0
+	victim.visible = false
+	if victim == player:
+		_finish.call_deferred(false, alive_count() + 1)
+	elif player.alive and alive_count() == 1:
+		_finish.call_deferred(true, 1)
+
+func _finish(won: bool, place: int) -> void:
+	if over:
+		return
+	over = true
+	controls.reset()
+	controls.visible = false
+	controls.set_process_input(false)
+	Settings.stats.matches += 1
+	Settings.stats.wins += int(won)
+	Settings.stats.kills += player.kills
+	Settings.save_all()
+	var box := UI.screen(_layer, Color(0, 0, 0, 0.75))
+	UI.label(box, "فزت! 🏆" if won else "انتهت المباراة", 64)
+	UI.label(box, "ترتيبك %d من %d" % [place, fighters.size()], 36)
+	UI.label(box, "قتلى: %d    الوقت: %d:%02d" % [player.kills, int(elapsed) / 60, int(elapsed) % 60], 30)
+	UI.label(box, "الإجمالي: مباريات %d، فوز %d، قتلى %d" % [Settings.stats.matches, Settings.stats.wins, Settings.stats.kills], 24)
+	UI.button(box, "العب تاني", func() -> void: get_tree().reload_current_scene())
+	UI.button(box, "القائمة الرئيسية", _to_menu)
+
+func _on_action(id: String) -> void:
+	match id:
+		"jump": player.jump()
+		"crouch": player.toggle_crouch()
+		"view": player.toggle_view()
+		"aim": player.toggle_aim()
+		"reload": player.start_reload()
+		"switch": player.next_gun()
+		"heal": player.start_heal()
+		"menu": _to_menu()
+	controls.active = {"crouch": player.crouching, "aim": player.aiming}
 	controls.queue_redraw()
 
 func _to_menu() -> void:
@@ -47,52 +202,76 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and controls:
 		controls.reset()
 
-func _build_world() -> void:
+## خط الطلقة، يختفي بسرعة.
+func tracer(from: Vector3, to: Vector3) -> void:
+	if from.distance_squared_to(player.global_position) > 6400.0:
+		return
+	var length := from.distance_to(to)
+	if length < 0.5:
+		return
+	var box := BoxMesh.new()
+	box.size = Vector3(0.03, 0.03, length)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color("ffe08a")
+	box.material = m
+	var line := MeshInstance3D.new()
+	line.mesh = box
+	line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(line)
+	line.look_at_from_position((from + to) / 2.0, to, Vector3.UP if absf((to - from).normalized().y) < 0.99 else Vector3.RIGHT)
+	get_tree().create_timer(0.06).timeout.connect(line.queue_free)
+
+## صوت الطلقة: يسمعه اللاعب، وينبه الخصوم القريبين.
+func noise(source: Node3D, pitch: float) -> void:
+	for fighter in fighters:
+		if fighter != source and fighter != player and fighter.alive \
+				and fighter.global_position.distance_squared_to(source.global_position) < 2025.0:
+			fighter.hear(source.global_position)
+	for sound in _sounds:
+		if not sound.playing:
+			sound.global_position = source.global_position
+			sound.pitch_scale = pitch * randf_range(0.93, 1.07)
+			sound.play()
+			return
+
+## صوت مولد برمجيًا، فلا يحتاج ملفات أو رخص.
+func _build_audio() -> void:
+	var data := PackedByteArray()
+	var rate := 22050
+	for i in int(rate * 0.22):
+		var fade := exp(-i / (rate * 0.035))
+		data.append(int(clampf(randf_range(-1, 1) * fade, -1, 1) * 127) & 0xff)
+	_shot = AudioStreamWAV.new()
+	_shot.format = AudioStreamWAV.FORMAT_8_BITS
+	_shot.mix_rate = rate
+	_shot.data = data
+	for i in 6:
+		var sound := AudioStreamPlayer3D.new()
+		sound.stream = _shot
+		sound.unit_size = 12.0
+		sound.max_distance = 90.0
+		sound.volume_db = linear_to_db(maxf(Settings.volume, 0.001))
+		add_child(sound)
+		_sounds.append(sound)
+
+func _build_sky() -> void:
 	var sky := Sky.new()
 	sky.sky_material = ProceduralSkyMaterial.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.fog_enabled = true
+	environment.fog_light_color = Color("9fb4c8")
+	environment.fog_density = 0.004
+	environment.fog_sky_affect = 0.2
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	add_child(world)
-
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-50, 35, 0)
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 40.0
+	sun.shadow_enabled = Settings.shadows
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 35.0
 	add_child(sun)
-
-	_box(Vector3(0, -0.5, 0), Vector3(80, 1, 80), Color("5f8a4a"))
-	# صناديق للقفز.
-	_box(Vector3(-4, 0.3, 0), Vector3(2, 0.6, 2), Color("b08d57"))
-	_box(Vector3(-6.5, 0.6, 0), Vector3(2, 1.2, 2), Color("9c7a48"))
-	# ممر منخفض لاختبار الانحناء.
-	_box(Vector3(5, 1.6, 0), Vector3(3, 0.4, 3), Color("8a8f96"))
-	_box(Vector3(3.6, 0.7, 0), Vector3(0.3, 1.4, 3), Color("767b82"))
-	_box(Vector3(6.4, 0.7, 0), Vector3(0.3, 1.4, 3), Color("767b82"))
-	# منحدر وجدران.
-	_box(Vector3(0, 0.7, -10), Vector3(4, 0.3, 7), Color("a3a3a3"), Vector3(14, 0, 0))
-	for i in 8:
-		var angle := TAU * i / 8.0
-		_box(Vector3(cos(angle) * 20, 1.5, sin(angle) * 20), Vector3(3, 3, 3), Color("b9b2a3"))
-
-func _box(at: Vector3, dimensions: Vector3, color: Color, tilt := Vector3.ZERO) -> void:
-	var body := StaticBody3D.new()
-	body.position = at
-	body.rotation_degrees = tilt
-	var shape := BoxShape3D.new()
-	shape.size = dimensions
-	var collider := CollisionShape3D.new()
-	collider.shape = shape
-	body.add_child(collider)
-	var mesh := BoxMesh.new()
-	mesh.size = dimensions
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	mesh.material = material
-	var instance := MeshInstance3D.new()
-	instance.mesh = mesh
-	body.add_child(instance)
-	add_child(body)
