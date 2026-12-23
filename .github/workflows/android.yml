@@ -44,6 +44,7 @@ jobs:
         run: |
           mkdir -p build
           "$RUNNER_TEMP/godot" --headless --import
+          "$RUNNER_TEMP/godot" --headless --path . --script res://tests/test_lan_session.gd
           "$RUNNER_TEMP/godot" --headless --export-debug Android build/battle-island.apk
           test -s build/battle-island.apk
       - uses: actions/upload-artifact@v4
