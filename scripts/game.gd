@@ -361,13 +361,43 @@ func _build_audio() -> void:
 
 func _build_sky() -> void:
 	var sky := Sky.new()
-	sky.sky_material = ProceduralSkyMaterial.new()
+	var sky_material := ProceduralSkyMaterial.new()
+	var fog_color := Color("9fb4c8")
+	match map.id:
+		"snow":
+			sky_material.sky_top_color = Color("52758e")
+			sky_material.sky_horizon_color = Color("c5d9e5")
+			fog_color = Color("b9d0dc")
+		"volcanic":
+			sky_material.sky_top_color = Color("493b3a")
+			sky_material.sky_horizon_color = Color("bd8060")
+			fog_color = Color("9a6b5a")
+		"swamp":
+			sky_material.sky_top_color = Color("354d43")
+			sky_material.sky_horizon_color = Color("9aa17b")
+			fog_color = Color("77856d")
+		"desert", "canyon", "savanna":
+			sky_material.sky_top_color = Color("4d7194")
+			sky_material.sky_horizon_color = Color("e0b77e")
+			fog_color = Color("c5a47e")
+		"industrial", "city":
+			sky_material.sky_top_color = Color("526777")
+			sky_material.sky_horizon_color = Color("a3aeb0")
+			fog_color = Color("929fa5")
+		"forest":
+			sky_material.sky_top_color = Color("365b50")
+			sky_material.sky_horizon_color = Color("a4b68b")
+			fog_color = Color("81977a")
+		_:
+			sky_material.sky_top_color = Color("4d7898")
+			sky_material.sky_horizon_color = Color("c2d1d8")
+	sky.sky_material = sky_material
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	environment.fog_enabled = true
-	environment.fog_light_color = Color("9fb4c8")
+	environment.fog_light_color = fog_color
 	environment.fog_density = 0.004
 	environment.fog_sky_affect = 0.2
 	var world := WorldEnvironment.new()
