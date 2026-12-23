@@ -15,6 +15,8 @@ const MENU := "res://scenes/main_menu.tscn"
 const GRACE := 15.0
 ## نسبة ضرر الخصوم على اللاعب حسب الصعوبة.
 const BOT_DAMAGE := [0.3, 0.5, 0.75]
+## حد أعلى لمحاولات البحث العشوائي عن نقاط ظهور صالحة.
+const SPAWN_ATTEMPTS_PER_POINT := 240
 
 var player: CharacterBody3D
 var controls: Control
@@ -35,11 +37,14 @@ var _own_sound := AudioStreamPlayer.new()
 
 func _ready() -> void:
 	Settings.load_all()
-	_build_sky()
+	# حماية من قيمة خريطة قديمة أو تالفة في ملف الإعدادات.
+	if not IslandMap.MAPS.has(Settings.map_id):
+		Settings.map_id = "island"
 	map = IslandMap.new()
 	map.id = Settings.map_id
 	add_child(map)
 	map.build()
+	_build_sky()
 	zone = Zone.new()
 	add_child(zone)
 	zone.start(Settings.player_count)
@@ -53,36 +58,93 @@ func _ready() -> void:
 	_spawn_loot()
 	_layer.add_child(hud)
 	_layer.add_child(controls)
-	controls.looked.connect(player.look)
+	if player:
+		controls.looked.connect(player.look)
 	controls.action.connect(_on_action)
 
 func _spawn_points(amount: int) -> Array[Vector3]:
 	var points: Array[Vector3] = []
+	if amount <= 0:
+		return points
+
 	var gap := 14.0
-	var tries := 0
-	while points.size() < amount:
-		tries += 1
-		if tries % 300 == 0:
-			gap *= 0.8
-		var x := randf_range(-75, 75)
-		var z := randf_range(-75, 75)
+	var attempts := 0
+	var max_attempts := maxi(amount * SPAWN_ATTEMPTS_PER_POINT, 240)
+	while points.size() < amount and attempts < max_attempts:
+		attempts += 1
+		# قلّل المسافة تدريجيًا بدل الاستمرار إلى ما لا نهاية.
+		if attempts % 240 == 0:
+			gap = maxf(3.0, gap * 0.82)
+		var x := randf_range(-75.0, 75.0)
+		var z := randf_range(-75.0, 75.0)
 		if not map.is_land(x, z):
 			continue
 		var p := Vector3(x, map.height(x, z) + 0.3, z)
 		var free := true
-		for other in points:
-			free = free and other.distance_to(p) > gap
+		for other: Vector3 in points:
+			if other.distance_to(p) <= gap:
+				free = false
+				break
+		if not free:
+			continue
 		for at: Vector3 in map.obstacles:
-			free = free and Vector2(at.x - x, at.z - z).length() > 2.0
+			if Vector2(at.x - x, at.z - z).length() <= 2.0:
+				free = false
+				break
+		if not free:
+			continue
 		for house: Vector2 in map.houses:
-			free = free and Vector2(x, z).distance_to(house) > 6.0
+			if Vector2(x, z).distance_to(house) <= 6.0:
+				free = false
+				break
 		if free and not map.is_blocked(x, z, 1.0):
 			points.append(p)
+
+	# شبكة احتياطية حتمية؛ تمنع فشل المباراة إذا كان التوزيع العشوائي صعبًا.
+	if points.size() < amount:
+		for z_index in range(-36, 37, 4):
+			for x_index in range(-36, 37, 4):
+				if points.size() >= amount:
+					break
+				var x := float(x_index)
+				var z := float(z_index)
+				if not map.is_land(x, z) or map.is_blocked(x, z, 1.0):
+					continue
+				var candidate := Vector3(x, map.height(x, z) + 0.3, z)
+				var free := true
+				for other: Vector3 in points:
+					if other.distance_to(candidate) < 3.0:
+						free = false
+						break
+				if not free:
+					continue
+				for at: Vector3 in map.obstacles:
+					if Vector2(at.x - x, at.z - z).length() <= 2.0:
+						free = false
+						break
+				if not free:
+					continue
+				for house: Vector2 in map.houses:
+					if Vector2(x, z).distance_to(house) <= 6.0:
+						free = false
+						break
+				if free:
+					points.append(candidate)
+			if points.size() >= amount:
+				break
+
+	if points.size() < amount:
+		push_warning("Spawn points limited: requested %d, found %d" % [amount, points.size()])
 	return points
 
 func _spawn_fighters(amount: int) -> void:
 	var points := _spawn_points(amount)
-	for i in amount:
+	if points.is_empty():
+		push_error("No valid player spawn point could be found.")
+		_to_menu()
+		return
+	var actual_amount := mini(amount, points.size())
+	for i in actual_amount:
 		var fighter: CharacterBody3D = Player.new() if i == 0 else Bot.new()
 		fighter.game = self
 		fighter.position = points[i]
@@ -94,9 +156,14 @@ func _spawn_fighters(amount: int) -> void:
 		add_child(fighter)
 		fighter.give_gun("pistol", 36)
 		fighters.append(fighter)
+	if actual_amount < amount:
+		push_warning("Match started with %d fighters instead of %d." % [actual_amount, amount])
 
 func _spawn_loot() -> void:
 	var kinds: Array = map.config.loot
+	if kinds.is_empty():
+		push_warning("Map has no loot definitions.")
+		return
 	var places: Array[Vector3] = []
 	for house: Vector2 in map.houses:
 		for offset in [Vector2(-2.5, -1.5), Vector2(2.5, -1.5), Vector2(0, 1)]:
@@ -173,11 +240,11 @@ func on_death(victim: Node, _killer: Node) -> void:
 	victim.visible = false
 	if victim == player:
 		_finish.call_deferred(false, alive_count() + 1)
-	elif player.alive and alive_count() == 1:
+	elif player and player.alive and alive_count() == 1:
 		_finish.call_deferred(true, 1)
 
 func _finish(won: bool, place: int) -> void:
-	if over:
+	if over or not player:
 		return
 	over = true
 	controls.reset()
@@ -197,6 +264,8 @@ func _finish(won: bool, place: int) -> void:
 	UI.button(box, "القائمة الرئيسية", _to_menu)
 
 func _on_action(id: String) -> void:
+	if not player or over:
+		return
 	match id:
 		"fire": player.pull_trigger()
 		"jump": player.jump()
