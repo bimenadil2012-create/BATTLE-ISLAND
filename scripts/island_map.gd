@@ -27,7 +27,67 @@ const MAPS := {
 		"houses": [Vector2(0, 0), Vector2(18, 0), Vector2(-18, 0), Vector2(0, 18), Vector2(0, -18),
 			Vector2(36, 18), Vector2(-36, -18), Vector2(18, -36), Vector2(-18, 36), Vector2(36, -36),
 			Vector2(-36, 36), Vector2(54, 0), Vector2(-54, 0)],
+	},,
+	"highlands": {
+		"name": "المرتفعات (تلال صخرية)", "base": 4.0, "hills": 12.0, "freq": 0.031, "trees": 75, "rocks": 135,
+		"sand": "a99a7c", "ground": "68765c", "high": "aaa99a", "blocks": 0, "cover": 35,
+		"loot": ["rifle", "medkit", "armor", "shotgun"],
+		"houses": [Vector2(-42, -32), Vector2(-30, 34), Vector2(35, -38), Vector2(42, 32), Vector2(0, 0), Vector2(12, 18)],
 	},
+	"snow": {
+		"name": "القمم الثلجية (ثلوج وجليد)", "base": 4.0, "hills": 10.0, "freq": 0.028, "trees": 90, "rocks": 95,
+		"sand": "9eb8c5", "ground": "d5e2e8", "high": "f3f5f5", "blocks": 0, "cover": 28,
+		"loot": ["rifle", "medkit", "armor", "shotgun"],
+		"houses": [Vector2(-38, -30), Vector2(-25, 35), Vector2(32, -40), Vector2(42, 30), Vector2(0, 0), Vector2(18, 8)],
+	},
+	"volcanic": {
+		"name": "الأرض البركانية (صخور داكنة)", "base": 3.0, "hills": 15.0, "freq": 0.034, "trees": 12, "rocks": 155,
+		"sand": "514b4a", "ground": "554b46", "high": "8a6254", "blocks": 0, "cover": 42,
+		"loot": ["rifle", "armor", "medkit", "shotgun"],
+		"houses": [Vector2(-40, -28), Vector2(-28, 38), Vector2(38, -38), Vector2(44, 30), Vector2(0, 0)],
+	},
+	"swamp": {
+		"name": "المستنقعات (أرض رطبة)", "base": 2.0, "hills": 3.5, "freq": 0.043, "trees": 185, "rocks": 30,
+		"sand": "68705a", "ground": "536b4b", "high": "77765b", "blocks": 0, "cover": 48,
+		"loot": ["shotgun", "medkit", "armor", "rifle"],
+		"houses": [Vector2(-42, -34), Vector2(-30, 34), Vector2(38, -36), Vector2(42, 32), Vector2(0, 0), Vector2(15, -16)],
+	},
+	"canyon": {
+		"name": "الأخاديد (تضاريس عميقة)", "base": 3.0, "hills": 18.0, "freq": 0.026, "trees": 18, "rocks": 145,
+		"sand": "b18b65", "ground": "93633f", "high": "c18b58", "blocks": 0, "cover": 32,
+		"loot": ["rifle", "rifle", "medkit", "armor"],
+		"houses": [Vector2(-45, -30), Vector2(-32, 38), Vector2(36, -42), Vector2(46, 28), Vector2(0, 0)],
+	},
+	"coast": {
+		"name": "الساحل (قرى وشواطئ)", "base": 2.5, "hills": 5.0, "freq": 0.019, "trees": 125, "rocks": 65,
+		"sand": "d8c18b", "ground": "668b61", "high": "89916b", "blocks": 0, "cover": 40,
+		"loot": ["rifle", "shotgun", "medkit", "armor"],
+		"houses": [Vector2(-42, -28), Vector2(-30, 35), Vector2(38, -36), Vector2(44, 30), Vector2(0, 0), Vector2(14, 12)],
+	},
+	"industrial": {
+		"name": "المنطقة الصناعية (مستودعات)", "base": 2.0, "hills": 1.0, "freq": 0.018, "trees": 8, "rocks": 8,
+		"sand": "77766b", "ground": "777b7c", "high": "92918a", "blocks": 1, "cover": 125,
+		"loot": ["rifle", "armor", "medkit", "shotgun"],
+		"houses": [Vector2(-48, -36), Vector2(-32, -36), Vector2(32, 36), Vector2(48, 36), Vector2(-42, 38), Vector2(42, -38)],
+	},
+	"forest": {
+		"name": "الغابة الكثيفة (أشجار مرتفعة)", "base": 3.0, "hills": 6.0, "freq": 0.024, "trees": 340, "rocks": 42,
+		"sand": "887b5e", "ground": "426b3e", "high": "65734b", "blocks": 0, "cover": 20,
+		"loot": ["shotgun", "medkit", "armor", "rifle"],
+		"houses": [Vector2(-42, -32), Vector2(-30, 35), Vector2(38, -38), Vector2(44, 30), Vector2(0, 0)],
+	},
+	"ruins": {
+		"name": "الأطلال القديمة (مبانٍ حجرية)", "base": 3.0, "hills": 7.0, "freq": 0.022, "trees": 45, "rocks": 105,
+		"sand": "b5a17a", "ground": "82765e", "high": "9b8b70", "blocks": 1, "cover": 75,
+		"loot": ["rifle", "shotgun", "medkit", "armor"],
+		"houses": [Vector2(-45, -32), Vector2(-30, 38), Vector2(38, -40), Vector2(45, 30), Vector2(0, 0), Vector2(18, 18)],
+	},
+	"savanna": {
+		"name": "السافانا (سهول مفتوحة)", "base": 3.0, "hills": 4.0, "freq": 0.017, "trees": 65, "rocks": 80,
+		"sand": "c6a66f", "ground": "9b9255", "high": "b4a66b", "blocks": 0, "cover": 30,
+		"loot": ["rifle", "rifle", "medkit", "armor"],
+		"houses": [Vector2(-42, -32), Vector2(-30, 35), Vector2(38, -38), Vector2(44, 30), Vector2(0, 0)],
+	}
 }
 
 var id := "island"
@@ -235,16 +295,39 @@ func _build_nature() -> void:
 
 func _scatter(amount: int) -> Array[Vector3]:
 	var found: Array[Vector3] = []
-	while found.size() < amount:
+	if amount <= 0:
+		return found
+	# Bound placement attempts: unusual terrain must never freeze map generation.
+	var max_attempts := maxi(amount * 90, 500)
+	var attempts := 0
+	while found.size() < amount and attempts < max_attempts:
+		attempts += 1
 		var x := _rng.randf_range(-85, 85)
 		var z := _rng.randf_range(-85, 85)
-		if not is_land(x, z):
+		if not is_land(x, z) or is_blocked(x, z, 2.0):
 			continue
-		var near_house := false
+		var candidate := Vector3(x, height(x, z), z)
+		var valid := true
 		for house: Vector2 in houses:
-			near_house = near_house or Vector2(x, z).distance_to(house) < 9.0
-		if not near_house and not is_blocked(x, z, 2.0):
-			found.append(Vector3(x, height(x, z), z))
+			if Vector2(x, z).distance_to(house) < 9.0:
+				valid = false
+				break
+		if not valid:
+			continue
+		for other: Vector3 in obstacles:
+			if candidate.distance_squared_to(other) < 9.0:
+				valid = false
+				break
+		if not valid:
+			continue
+		for other: Vector3 in found:
+			if candidate.distance_squared_to(other) < 9.0:
+				valid = false
+				break
+		if valid:
+			found.append(candidate)
+	if found.size() < amount:
+		push_warning("Map scatter limited: requested %d, placed %d." % [amount, found.size()])
 	obstacles.append_array(found)
 	return found
 
