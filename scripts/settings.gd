@@ -44,7 +44,7 @@ static func load_all() -> void:
 	shadows = file.get_value("play", "shadows", shadows)
 	difficulty = clampi(int(file.get_value("play", "difficulty", difficulty)), 0, 2)
 	player_count = clampi(int(file.get_value("play", "players", player_count)), 10, 40)
-	if not player_count in [10, 20, 30, 40]:
+	if player_count not in [10, 20, 30, 40]:
 		player_count = 40
 	map_id = str(file.get_value("play", "map", map_id))
 	stats = file.get_value("stats", "totals", stats)
