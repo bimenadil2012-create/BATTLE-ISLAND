@@ -37,8 +37,11 @@ static func load_all() -> void:
 	sensitivity = file.get_value("play", "sensitivity", sensitivity)
 	volume = file.get_value("play", "volume", volume)
 	shadows = file.get_value("play", "shadows", shadows)
-	difficulty = file.get_value("play", "difficulty", difficulty)
-	map_id = file.get_value("play", "map", map_id)
+	difficulty = clampi(int(file.get_value("play", "difficulty", difficulty)), 0, 2)
+	player_count = clampi(int(file.get_value("play", "players", player_count)), 10, 40)
+	if not player_count in [10, 20, 30, 40]:
+		player_count = 40
+	map_id = str(file.get_value("play", "map", map_id))
 	stats = file.get_value("stats", "totals", stats)
 
 static func save_all() -> void:
@@ -48,7 +51,8 @@ static func save_all() -> void:
 	file.set_value("play", "sensitivity", sensitivity)
 	file.set_value("play", "volume", volume)
 	file.set_value("play", "shadows", shadows)
-	file.set_value("play", "difficulty", difficulty)
+	file.set_value("play", "difficulty", clampi(difficulty, 0, 2))
+	file.set_value("play", "players", player_count)
 	file.set_value("play", "map", map_id)
 	file.set_value("stats", "totals", stats)
 	file.save(PATH)
