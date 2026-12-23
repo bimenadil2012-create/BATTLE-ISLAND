@@ -29,7 +29,8 @@ static func load_all() -> void:
 	var file := ConfigFile.new()
 	if file.load(PATH) != OK:
 		return
-	var saved: Dictionary = file.get_value("ui", "layout", {})
+	var saved_value: Variant = file.get_value("ui", "layout", {})
+	var saved: Dictionary = saved_value if saved_value is Dictionary else {}
 	for id: String in layout:
 		var entry: Variant = saved.get(id, layout[id])
 		if entry is Array and entry.size() >= 3:
@@ -47,7 +48,10 @@ static func load_all() -> void:
 	if player_count not in [10, 20, 30, 40]:
 		player_count = 40
 	map_id = str(file.get_value("play", "map", map_id))
-	stats = file.get_value("stats", "totals", stats)
+	var saved_stats: Variant = file.get_value("stats", "totals", stats)
+	if saved_stats is Dictionary:
+		for key: String in stats:
+			stats[key] = maxi(0, int(saved_stats.get(key, stats[key])))
 
 static func save_all() -> void:
 	var file := ConfigFile.new()
