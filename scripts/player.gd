@@ -13,6 +13,7 @@ var controls: Control
 var first_person := false
 var aiming := false
 var _jump_queued := false
+var _shot_queued := false
 var _head := Node3D.new()
 var _arm := SpringArm3D.new()
 var camera := Camera3D.new()
@@ -36,6 +37,10 @@ func look(delta: Vector2) -> void:
 	var speed := LOOK_SPEED * Settings.sensitivity * (0.5 if aiming else 1.0)
 	rotate_y(-delta.x * speed)
 	_head.rotation.x = clampf(_head.rotation.x - delta.y * speed, -1.3, 1.2)
+
+## يحفظ الضغطة حتى يصبح السلاح جاهزًا.
+func pull_trigger() -> void:
+	_shot_queued = true
 
 func jump() -> void:
 	if crouching:
@@ -77,6 +82,9 @@ func aim_point() -> Vector3:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return hit.position if not hit.is_empty() else from + forward * 150.0
 
+func on_hit() -> void:
+	game.hud.hit()
+
 func on_hurt(source: Node) -> void:
 	game.hud.hurt(source)
 
@@ -84,8 +92,12 @@ func _physics_process(delta: float) -> void:
 	if not alive:
 		return
 	tick_timers(delta)
-	if controls and controls.firing:
-		fire_at(aim_point(), 0.0 if aiming else 0.012)
+	if _shot_queued or (controls and controls.firing):
+		if fire_at(aim_point(), 0.0 if aiming else 0.012):
+			_shot_queued = false
+			game.hud.shot()
+		elif reload_left > 0.0:
+			_shot_queued = false
 	if not is_on_floor():
 		velocity += get_gravity() * delta
 	if _jump_queued:

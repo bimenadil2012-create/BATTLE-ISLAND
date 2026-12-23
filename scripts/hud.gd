@@ -5,6 +5,8 @@ const Weapons := preload("res://scripts/weapons.gd")
 
 var game: Node
 var _flash := 0.0
+var _kick := 0.0
+var _mark := 0.0
 var _hurt_from: Node3D
 var _left := Label.new()
 var _bottom := Label.new()
@@ -19,12 +21,20 @@ func _ready() -> void:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		add_child(label)
 
+func shot() -> void:
+	_kick = 0.15
+
+func hit() -> void:
+	_mark = 0.25
+
 func hurt(source: Node) -> void:
 	_flash = 0.4
 	_hurt_from = source as Node3D
 
 func _process(delta: float) -> void:
 	_flash = maxf(_flash - delta, 0.0)
+	_kick = maxf(_kick - delta, 0.0)
+	_mark = maxf(_mark - delta, 0.0)
 	var player: Node = game.player
 	var zone: Node = game.zone
 	var zone_text := "الدائرة تضيق" if zone.shrinking else "الدائرة تضيق بعد %d" % ceili(maxf(zone.timer, 0))
@@ -47,7 +57,11 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var middle := size / 2.0
 	for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-		draw_line(middle + dir * 6, middle + dir * 16, Color.WHITE, 2)
+		var spread := _kick * 80.0
+		draw_line(middle + dir * (6 + spread), middle + dir * (16 + spread), Color.WHITE, 3)
+	if _mark > 0.0:
+		for dir in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			draw_line(middle + dir * 8, middle + dir * 20, Color.RED, 4)
 	draw_rect(Rect2(size.x * 0.5 - 150, size.y - 108, 300, 14), Color(0, 0, 0, 0.5))
 	draw_rect(Rect2(size.x * 0.5 - 150, size.y - 108, 3.0 * game.player.health, 14), Color(0.3, 0.85, 0.35))
 	var zone: Node = game.zone

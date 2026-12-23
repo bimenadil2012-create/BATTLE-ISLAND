@@ -71,6 +71,8 @@ func _press(finger: int, at: Vector2) -> void:
 		role = "look"
 	elif id == "fire":
 		firing = true
+		# حتى الضغطة السريعة تخرج طلقة.
+		action.emit(id)
 	else:
 		action.emit(id)
 	_fingers[finger] = role
@@ -115,7 +117,7 @@ func _draw() -> void:
 		var at := spot(id)
 		var r := radius(id)
 		var color := Color(0.8, 0.2, 0.1, alpha) if id == "fire" else Color(0, 0, 0, alpha * 0.75)
-		if active.get(id, false):
+		if active.get(id, false) or (id == "fire" and firing):
 			color = Color(1, 0.7, 0.2, alpha)
 		draw_circle(at, r, color)
 		draw_string(font, at + Vector2(-r, 9), LABELS[id], HORIZONTAL_ALIGNMENT_CENTER, r * 2, int(r * 0.45),

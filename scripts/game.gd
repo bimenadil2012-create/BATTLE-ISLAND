@@ -13,6 +13,8 @@ const Hud := preload("res://scripts/hud.gd")
 const MENU := "res://scenes/main_menu.tscn"
 ## ثوانٍ في البداية لا يطلق فيها الخصوم النار.
 const GRACE := 15.0
+## نسبة ضرر الخصوم على اللاعب حسب الصعوبة.
+const BOT_DAMAGE := [0.3, 0.5, 0.75]
 
 var player: CharacterBody3D
 var controls: Control
@@ -27,6 +29,7 @@ var _slow := 0.0
 var _layer := CanvasLayer.new()
 var _sounds: Array[AudioStreamPlayer3D] = []
 var _shot: AudioStreamWAV
+var _own_sound := AudioStreamPlayer.new()
 
 func _ready() -> void:
 	Settings.load_all()
@@ -121,6 +124,9 @@ func nearest_loot(fighter: Node3D, reach: float) -> Node3D:
 			best = item
 	return best
 
+func damage_scale(shooter: Node, victim: Object) -> float:
+	return BOT_DAMAGE[Settings.difficulty] if victim == player and shooter != player else 1.0
+
 func alive_count() -> int:
 	var count := 0
 	for fighter in fighters:
@@ -182,6 +188,7 @@ func _finish(won: bool, place: int) -> void:
 
 func _on_action(id: String) -> void:
 	match id:
+		"fire": player.pull_trigger()
 		"jump": player.jump()
 		"crouch": player.toggle_crouch()
 		"view": player.toggle_view()
@@ -210,7 +217,7 @@ func tracer(from: Vector3, to: Vector3) -> void:
 	if length < 0.5:
 		return
 	var box := BoxMesh.new()
-	box.size = Vector3(0.03, 0.03, length)
+	box.size = Vector3(0.07, 0.07, length)
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.albedo_color = Color("ffe08a")
@@ -220,7 +227,18 @@ func tracer(from: Vector3, to: Vector3) -> void:
 	line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(line)
 	line.look_at_from_position((from + to) / 2.0, to, Vector3.UP if absf((to - from).normalized().y) < 0.99 else Vector3.RIGHT)
-	get_tree().create_timer(0.06).timeout.connect(line.queue_free)
+	get_tree().create_timer(0.12).timeout.connect(line.queue_free)
+	# وميض عند فوهة السلاح.
+	var ball := SphereMesh.new()
+	ball.radius = 0.16
+	ball.height = 0.32
+	ball.material = m
+	var flash := MeshInstance3D.new()
+	flash.mesh = ball
+	flash.position = from
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(flash)
+	get_tree().create_timer(0.1).timeout.connect(flash.queue_free)
 
 ## صوت الطلقة: يسمعه اللاعب، وينبه الخصوم القريبين.
 func noise(source: Node3D, pitch: float) -> void:
@@ -228,6 +246,10 @@ func noise(source: Node3D, pitch: float) -> void:
 		if fighter != source and fighter != player and fighter.alive \
 				and fighter.global_position.distance_squared_to(source.global_position) < 2025.0:
 			fighter.hear(source.global_position)
+	if source == player:
+		_own_sound.pitch_scale = pitch * randf_range(0.95, 1.05)
+		_own_sound.play()
+		return
 	for sound in _sounds:
 		if not sound.playing:
 			sound.global_position = source.global_position
@@ -246,6 +268,9 @@ func _build_audio() -> void:
 	_shot.format = AudioStreamWAV.FORMAT_8_BITS
 	_shot.mix_rate = rate
 	_shot.data = data
+	_own_sound.stream = _shot
+	_own_sound.volume_db = linear_to_db(maxf(Settings.volume, 0.001))
+	add_child(_own_sound)
 	for i in 6:
 		var sound := AudioStreamPlayer3D.new()
 		sound.stream = _shot

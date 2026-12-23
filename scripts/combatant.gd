@@ -43,6 +43,15 @@ func setup_body(color: Color) -> void:
 	visor.mesh = box
 	visor.position = Vector3(0, 0.55, -0.33)
 	body_mesh.add_child(visor)
+	var gun := MeshInstance3D.new()
+	var barrel := BoxMesh.new()
+	barrel.size = Vector3(0.09, 0.13, 0.65)
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color("222428")
+	barrel.material = metal
+	gun.mesh = barrel
+	gun.position = Vector3(0.38, 0.2, -0.3)
+	body_mesh.add_child(gun)
 	set_height(STAND_HEIGHT)
 
 ## أصل الشخصية عند قدميها.
@@ -130,9 +139,12 @@ func fire_at(target: Vector3, extra_spread: float) -> bool:
 			to = hit.position
 			var other: Object = hit.collider
 			if other.has_method("take_damage"):
-				other.take_damage(data.damage, self)
+				other.take_damage(data.damage * game.damage_scale(self, other), self)
+				on_hit()
 		if i == 0:
-			game.tracer(from + direction * 0.8 - Vector3.UP * 0.2, to)
+			var muzzle := global_position + global_transform.basis * Vector3(0.38, 0.0, -0.65)
+			muzzle.y = from.y - 0.25
+			game.tracer(muzzle, to)
 	game.noise(self, data.pitch)
 	return true
 
@@ -153,4 +165,7 @@ func take_damage(amount: float, source: Node) -> void:
 		game.on_death(self, source)
 
 func on_hurt(_source: Node) -> void:
+	pass
+
+func on_hit() -> void:
 	pass
