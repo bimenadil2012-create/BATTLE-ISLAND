@@ -89,7 +89,9 @@ func show_lobby() -> void:
 	UI.label(box, "غرفة اللعب المحلي", 48)
 	_lan_status = UI.label(box, "جارٍ تجهيز الاتصال...", 26)
 	if LANSession.is_host():
-		UI.label(box, "شارك عنوان IP المحلي للمضيف مع أصدقائك.", 20)
+		var addresses := _local_ipv4_addresses()
+		UI.label(box, "عنوان IP للمضيف: " + (", ".join(addresses) if not addresses.is_empty() else "تعذر اكتشاف العنوان"), 22)
+		UI.label(box, "اكتب العنوان الظاهر على أجهزة أصدقائك للانضمام.", 18)
 		UI.button(box, "بدء المباراة", _start_lan_match, 520)
 	else:
 		UI.label(box, "انتظر المضيف حتى يبدأ المباراة.", 20)
@@ -97,6 +99,21 @@ func show_lobby() -> void:
 	if not LANSession.match_started.is_connected(_on_lan_match_started):
 		LANSession.match_started.connect(_on_lan_match_started)
 	_update_lan_status()
+
+func _local_ipv4_addresses() -> PackedStringArray:
+	var result := PackedStringArray()
+	for address in IP.get_local_addresses():
+		if address.contains(":") or address.begins_with("127.") or address.begins_with("169.254."):
+			continue
+		if address.begins_with("10.") or address.begins_with("192.168."):
+			result.append(address)
+			continue
+		var parts := address.split(".")
+		if parts.size() == 4 and parts[0] == "172":
+			var second := int(parts[1])
+			if second >= 16 and second <= 31:
+				result.append(address)
+	return result
 
 func _update_lan_status() -> void:
 	if not is_instance_valid(_lan_status):
