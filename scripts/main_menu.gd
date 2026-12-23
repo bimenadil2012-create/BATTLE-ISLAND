@@ -129,10 +129,13 @@ func _update_lan_status() -> void:
 
 func _start_lan_match() -> void:
 	if LANSession.is_host():
-		LANSession.start_match()
+		LANSession.start_match(Settings.map_id, Settings.player_count)
 
 func _on_lan_match_started() -> void:
 	if page == "lobby":
+		Settings.map_id = LANSession.match_map_id
+		Settings.player_count = LANSession.match_player_count
+		Settings.save_all()
 		page = "loading"
 		get_tree().change_scene_to_file(GAME)
 

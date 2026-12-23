@@ -30,6 +30,18 @@ func _run() -> void:
 		push_error("LAN session did not enter host state")
 		quit(1)
 		return
+	session.start_match("desert", 20)
+	if session.match_map_id != "desert" or session.match_player_count != 20:
+		push_error("LAN host did not retain selected match settings")
+		session.close()
+		quit(1)
+		return
+	session.start_match("unknown-map", 50)
+	if session.match_map_id != "desert" or session.match_player_count != 20:
+		push_error("LAN host accepted invalid match settings")
+		session.close()
+		quit(1)
+		return
 	if session.local_peer_id() != 1 or session.peer_count() != 0 or not session.connected_peer_ids().is_empty():
 		push_error("Fresh LAN host reported unexpected peer state")
 		session.close()
