@@ -49,13 +49,18 @@ func _ready() -> void:
 	add_child(zone)
 	zone.start(Settings.player_count)
 	_build_audio()
-	_setup_lan_match()
 
 	add_child(_layer)
 	hud = Hud.new()
 	hud.game = self
 	controls = TouchControls.new()
-	_spawn_fighters(Settings.player_count)
+	var fighter_count := Settings.player_count
+	if LANSession.is_host():
+		fighter_count = maxi(1, Settings.player_count - LANSession.peer_count())
+	elif LANSession.is_connected_to_session():
+		fighter_count = 1
+	_spawn_fighters(fighter_count)
+	_setup_lan_match()
 	_spawn_loot()
 	_layer.add_child(hud)
 	_layer.add_child(controls)
