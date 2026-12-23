@@ -129,3 +129,4 @@ func _physics_process(delta: float) -> void:
 			_strafe = -_strafe
 	else:
 		_stuck = 0.0
+	animate_visual(delta, direction.length() > 0.1)
