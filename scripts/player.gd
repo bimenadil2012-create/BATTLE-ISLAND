@@ -109,4 +109,6 @@ func _physics_process(delta: float) -> void:
 	velocity.x = direction.x * speed
 	velocity.z = direction.z * speed
 	move_and_slide()
+	if game and game.has_method("send_lan_input"):
+		game.send_lan_input(input, rotation.y, _head.rotation.x)
 	animate_visual(delta, input.length() > 0.1)

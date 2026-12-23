@@ -34,6 +34,10 @@ var _layer := CanvasLayer.new()
 var _sounds: Array[AudioStreamPlayer3D] = []
 var _shot: AudioStreamWAV
 var _own_sound := AudioStreamPlayer.new()
+var _lan_sync: Node
+var _lan_remote: Dictionary = {}
+var _lan_inputs: Dictionary = {}
+var _lan_snapshot_clock := 0.0
 
 func _ready() -> void:
 	Settings.load_all()
@@ -54,7 +58,18 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.game = self
 	controls = TouchControls.new()
-	_spawn_fighters(Settings.player_count)
+	_lan_sync = load("res://scripts/lan_match_sync.gd").new()
+	_lan_sync.name = "LANMatchSync"
+	add_child(_lan_sync)
+	_lan_sync.player_input_received.connect(_on_lan_player_input)
+	_lan_sync.snapshot_received.connect(_on_lan_snapshot)
+	if LANSession.is_host():
+		LANSession.peer_joined.connect(_on_lan_peer_joined)
+		LANSession.peer_left.connect(_on_lan_peer_left)
+	_spawn_fighters(Settings.player_count if not LANSession.is_connected_to_session() or LANSession.is_host() else 1)
+	if LANSession.is_host():
+		for peer_id in LANSession.connected_peer_ids():
+			_on_lan_peer_joined(peer_id)
 	_spawn_loot()
 	_layer.add_child(hud)
 	_layer.add_child(controls)
@@ -199,6 +214,37 @@ func _process(delta: float) -> void:
 	if not over:
 		_frames += 1
 		_frame_time += delta
+	if LANSession.is_host() and _lan_sync:
+		_lan_snapshot_clock += delta
+		for peer_id in _lan_remote.keys():
+			var actor: Node3D = _lan_remote[peer_id]
+			var input: Dictionary = _lan_inputs.get(peer_id, {})
+			var movement: Vector2 = input.get("movement", Vector2.ZERO)
+			var yaw: float = input.get("yaw", actor.rotation.y)
+			actor.rotation.y = yaw
+			var direction := Basis(Vector3.UP, yaw) * Vector3(movement.x, 0.0, movement.y)
+			var next := actor.global_position + direction * 5.5 * delta
+			if not map.is_blocked(next.x, next.z, 0.5) and map.is_land(next.x, next.z):
+				actor.global_position = Vector3(next.x, map.height(next.x, next.z) + 0.9, next.z)
+		if _lan_snapshot_clock >= 0.066:
+			_lan_snapshot_clock = 0.0
+			var actors: Array = []
+			if player and player.alive:
+				actors.append({"id": 1, "position": player.global_position, "yaw": player.rotation.y, "health": float(player.health), "alive": true})
+			for i in range(1, fighters.size()):
+				var fighter = fighters[i]
+				actors.append({"id": 100 + i, "position": fighter.global_position, "yaw": fighter.rotation.y, "health": float(fighter.health), "alive": bool(fighter.alive)})
+			for peer_id in _lan_remote.keys():
+				var remote: Node3D = _lan_remote[peer_id]
+				actors.append({"id": int(peer_id), "position": remote.global_position, "yaw": remote.rotation.y, "health": 100.0, "alive": true})
+			_lan_sync.broadcast_snapshot(actors)
+	elif LANSession.is_connected_to_session():
+		for peer_id in _lan_remote.keys():
+			var actor: Node3D = _lan_remote[peer_id]
+			var target: Vector3 = actor.get_meta("target_position", actor.global_position)
+			actor.global_position = actor.global_position.lerp(target, minf(delta * 14.0, 1.0))
+			var target_yaw: float = actor.get_meta("target_yaw", actor.rotation.y)
+			actor.rotation.y = lerp_angle(actor.rotation.y, target_yaw, minf(delta * 14.0, 1.0))
 
 func damage_scale(shooter: Node, victim: Object) -> float:
 	return BOT_DAMAGE[Settings.difficulty] if victim == player and shooter != player else 1.0
@@ -262,6 +308,69 @@ func _finish(won: bool, place: int) -> void:
 	UI.label(box, "متوسط الأداء: %d FPS" % roundi(_frames / maxf(_frame_time, 0.001)), 24)
 	UI.button(box, "العب تاني", func() -> void: get_tree().reload_current_scene())
 	UI.button(box, "القائمة الرئيسية", _to_menu)
+
+
+func send_lan_input(movement: Vector2, yaw: float, pitch: float) -> void:
+	if LANSession.is_connected_to_session() and not LANSession.is_host() and _lan_sync:
+		_lan_sync.send_player_input(movement, yaw, pitch)
+
+func _make_lan_avatar(peer_id: int, at: Vector3) -> Node3D:
+	var actor := Node3D.new()
+	actor.name = "RemotePeer_%d" % peer_id
+	actor.position = at
+	var mesh := MeshInstance3D.new()
+	var capsule := CapsuleMesh.new()
+	capsule.radius = 0.35
+	capsule.height = 1.8
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color("3c91b5")
+	material.roughness = 0.85
+	capsule.material = material
+	mesh.mesh = capsule
+	actor.add_child(mesh)
+	add_child(actor)
+	return actor
+
+func _on_lan_peer_joined(peer_id: int) -> void:
+	if not LANSession.is_host() or _lan_remote.has(peer_id):
+		return
+	var spawn := player.global_position + Vector3(randf_range(-3.0, 3.0), 0.0, randf_range(-3.0, 3.0))
+	_lan_remote[peer_id] = _make_lan_avatar(peer_id, spawn)
+	_lan_inputs[peer_id] = {"movement": Vector2.ZERO, "yaw": 0.0, "pitch": 0.0}
+
+func _on_lan_peer_left(peer_id: int) -> void:
+	if _lan_remote.has(peer_id):
+		_lan_remote[peer_id].queue_free()
+		_lan_remote.erase(peer_id)
+	_lan_inputs.erase(peer_id)
+
+func _on_lan_player_input(peer_id: int, movement: Vector2, yaw: float, pitch: float) -> void:
+	if not LANSession.is_host() or not _lan_remote.has(peer_id):
+		return
+	_lan_inputs[peer_id] = {"movement": movement, "yaw": yaw, "pitch": pitch}
+
+func _on_lan_snapshot(snapshot: Dictionary) -> void:
+	if LANSession.is_host():
+		return
+	var own_id := LANSession.local_peer_id()
+	for data: Dictionary in snapshot.actors:
+		var actor_id: int = data.id
+		if actor_id == own_id:
+			continue
+		if not _lan_remote.has(actor_id):
+			_lan_remote[actor_id] = _make_lan_avatar(actor_id, data.position)
+		var actor: Node3D = _lan_remote[actor_id]
+		actor.set_meta("target_position", data.position)
+		actor.set_meta("target_yaw", data.yaw)
+	for actor_id in _lan_remote.keys():
+		var found := false
+		for data: Dictionary in snapshot.actors:
+			if data.id == actor_id:
+				found = true
+				break
+		if not found:
+			_lan_remote[actor_id].queue_free()
+			_lan_remote.erase(actor_id)
 
 func _on_action(id: String) -> void:
 	if not player or over:
