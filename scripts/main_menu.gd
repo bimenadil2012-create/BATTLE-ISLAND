@@ -1,5 +1,5 @@
 extends Control
-## شاشة البداية (المرحلة الثانية). تُبنى عناصرها من الكود.
+## شاشة البداية. تُبنى عناصرها من الكود.
 
 func _ready() -> void:
 	var background := ColorRect.new()
@@ -16,17 +16,14 @@ func _ready() -> void:
 	center.add_child(box)
 
 	box.add_child(_label("BATTLE-ISLAND", 88))
-	var status := _label("", 30)
-
 	var play := _button("ابدأ اللعب")
-	play.pressed.connect(func() -> void: status.text = "اللعب غير متاح بعد (المرحلة الثالثة)")
+	play.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/game.tscn"))
 	box.add_child(play)
 
 	var quit := _button("خروج")
 	quit.pressed.connect(func() -> void: get_tree().quit())
 	box.add_child(quit)
 
-	box.add_child(status)
 	var version: String = ProjectSettings.get_setting("application/config/version")
 	box.add_child(_label("v" + version, 22))
 
@@ -43,3 +40,7 @@ func _button(text: String) -> Button:
 	button.custom_minimum_size = Vector2(420, 96)
 	button.add_theme_font_size_override("font_size", 36)
 	return button
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		get_tree().quit()

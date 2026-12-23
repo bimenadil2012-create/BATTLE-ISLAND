@@ -2,4 +2,5 @@
 build/
 *.apk
 *.keystore
+!keys/debug.keystore
 *.tmp
