@@ -27,6 +27,8 @@ func _ready() -> void:
 
 func _clear(name_of_page: String) -> void:
 	page = name_of_page
+	_lan_status = null
+	_address_input = null
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
@@ -76,7 +78,7 @@ func _join_lan() -> void:
 	show_lobby()
 
 func _show_lan_error(message: String) -> void:
-	if _lan_status:
+	if is_instance_valid(_lan_status):
 		_lan_status.text = message
 	else:
 		_lan_status = UI.label(get_child(0), message, 22)
@@ -92,7 +94,8 @@ func show_lobby() -> void:
 	else:
 		UI.label(box, "انتظر المضيف حتى يبدأ المباراة.", 20)
 	UI.button(box, "إلغاء والعودة", _leave_lobby, 520)
-	LANSession.match_started.connect(_on_lan_match_started)
+	if not LANSession.match_started.is_connected(_on_lan_match_started):
+		LANSession.match_started.connect(_on_lan_match_started)
 	_update_lan_status()
 
 func _update_lan_status() -> void:
@@ -117,6 +120,8 @@ func _on_lan_match_started() -> void:
 		get_tree().change_scene_to_file(GAME)
 
 func _leave_lobby() -> void:
+	if LANSession.match_started.is_connected(_on_lan_match_started):
+		LANSession.match_started.disconnect(_on_lan_match_started)
 	if LANSession.is_connected_to_session() or LANSession.is_host() or LANSession.is_connection_pending():
 		LANSession.close()
 	show_main()
@@ -237,5 +242,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if page == "main":
 			get_tree().quit()
+		elif page == "lobby":
+			_leave_lobby()
 		elif page != "loading":
 			_save_and_back()
