@@ -15,6 +15,18 @@ func _initialize() -> void:
 		push_error("Valid LAN snapshot was rejected")
 		quit(1)
 		return
+	if not LanMatchSync.is_newer_snapshot(valid_packet, 0):
+		push_error("A newer snapshot was rejected")
+		quit(1)
+		return
+	if LanMatchSync.is_newer_snapshot(valid_packet, 1):
+		push_error("A duplicate snapshot tick was accepted")
+		quit(1)
+		return
+	if LanMatchSync.is_newer_snapshot({"tick": 0, "actors": []}, 0):
+		push_error("A zero snapshot tick was accepted")
+		quit(1)
+		return
 
 	var missing_field := {"tick": 2, "actors": [{"id": 3}]}
 	if LanMatchSync.is_valid_snapshot(missing_field):
@@ -35,7 +47,14 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	if LanMatchSync._valid_input(Vector2(0.5, -0.5), 0.2, 0.1) == false:
+	var invalid_position := valid_actor.duplicate(true)
+	invalid_position.position = Vector3(10001.0, 0.0, 0.0)
+	if LanMatchSync.is_valid_snapshot({"tick": 5, "actors": [invalid_position]}):
+		push_error("Out-of-range actor position was accepted")
+		quit(1)
+		return
+
+	if not LanMatchSync._valid_input(Vector2(0.5, -0.5), 0.2, 0.1):
 		push_error("Valid player input was rejected")
 		quit(1)
 		return
