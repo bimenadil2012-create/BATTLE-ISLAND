@@ -277,20 +277,20 @@ func _cylinder_prop(at: Vector3, radius: float, tall: float, color: Color) -> vo
 func _build_landmarks() -> void:
 	match id:
 		"highlands":
-			for at in [Vector2(-24, -18), Vector2(28, 24), Vector2(-38, 35)]:
+			for at: Vector2 in [Vector2(-24, -18), Vector2(28, 24), Vector2(-38, 35)]:
 				_cylinder_prop(Vector3(at.x, height(at.x, at.y), at.y), 2.0, 7.0, Color("77766f"))
 				_cylinder_prop(Vector3(at.x, height(at.x, at.y) + 7.0, at.y), 2.8, 1.0, Color("99958a"))
 		"snow":
-			for at in [Vector2(-28, -20), Vector2(30, 25), Vector2(-38, 32), Vector2(40, -34)]:
+			for at: Vector2 in [Vector2(-28, -20), Vector2(30, 25), Vector2(-38, 32), Vector2(40, -34)]:
 				_cylinder_prop(Vector3(at.x, height(at.x, at.y), at.y), 1.3, 5.0, Color("a9cbd8"))
 		"volcanic":
-			for at in [Vector2(-28, -22), Vector2(30, 25), Vector2(-40, 32), Vector2(42, -34)]:
+			for at: Vector2 in [Vector2(-28, -22), Vector2(30, 25), Vector2(-40, 32), Vector2(42, -34)]:
 				_cylinder_prop(Vector3(at.x, height(at.x, at.y), at.y), 2.2, 8.0, Color("383331"))
 		"swamp":
 			var pool_material := StandardMaterial3D.new()
 			pool_material.albedo_color = Color(0.18, 0.35, 0.30, 0.78)
 			pool_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			for at in [Vector2(-25, -20), Vector2(28, 24), Vector2(-42, 32)]:
+			for at: Vector2 in [Vector2(-25, -20), Vector2(28, 24), Vector2(-42, 32)]:
 				var pool := CylinderMesh.new()
 				pool.top_radius = 7.0
 				pool.bottom_radius = 7.0
@@ -302,25 +302,25 @@ func _build_landmarks() -> void:
 				water.position = Vector3(at.x, height(at.x, at.y) + 0.08, at.y)
 				add_child(water)
 		"canyon":
-			for at in [Vector2(-30, -20), Vector2(30, 24), Vector2(-42, 34), Vector2(42, -34)]:
+			for at: Vector2 in [Vector2(-30, -20), Vector2(30, 24), Vector2(-42, 34), Vector2(42, -34)]:
 				_cylinder_prop(Vector3(at.x, height(at.x, at.y), at.y), 3.0, 11.0, Color("925f43"))
 		"coast":
 			var at := Vector2(38, -34)
 			_cylinder_prop(Vector3(at.x, height(at.x, at.y), at.y), 2.2, 10.0, Color("e1d7bd"))
 			_cylinder_prop(Vector3(at.x, height(at.x, at.y) + 10.0, at.y), 1.5, 2.0, Color("b64b3d"))
 		"industrial":
-			for at in [Vector2(-25, -22), Vector2(28, 24), Vector2(-40, 32), Vector2(42, -34)]:
+			for at: Vector2 in [Vector2(-25, -22), Vector2(28, 24), Vector2(-40, 32), Vector2(42, -34)]:
 				_cylinder_prop(Vector3(at.x, height(at.x, at.y), at.y), 4.0, 8.0, Color("777f83"))
 				_cylinder_prop(Vector3(at.x, height(at.x, at.y) + 8.0, at.y), 4.2, 0.35, Color("4b555a"))
 		"forest":
-			for at in [Vector2(-25, -20), Vector2(30, 25), Vector2(-40, 32)]:
+			for at: Vector2 in [Vector2(-25, -20), Vector2(30, 25), Vector2(-40, 32)]:
 				_cylinder_prop(Vector3(at.x, height(at.x, at.y), at.y), 1.0, 6.0, Color("4c3828"))
 		"ruins":
-			for at in [Vector2(-25, -20), Vector2(28, 24), Vector2(-40, 32), Vector2(42, -34)]:
+			for at: Vector2 in [Vector2(-25, -20), Vector2(28, 24), Vector2(-40, 32), Vector2(42, -34)]:
 				_cylinder_prop(Vector3(at.x, height(at.x, at.y), at.y), 1.4, 6.0, Color("a18e70"))
 				solid(Vector3(at.x, height(at.x, at.y) + 6.1, at.y), Vector3(5.0, 0.6, 1.5), Color("8c7b64"))
 		"savanna":
-			for at in [Vector2(-28, -22), Vector2(30, 25), Vector2(-40, 32), Vector2(42, -34)]:
+			for at: Vector2 in [Vector2(-28, -22), Vector2(30, 25), Vector2(-40, 32), Vector2(42, -34)]:
 				_cylinder_prop(Vector3(at.x, height(at.x, at.y), at.y), 2.6, 3.0, Color("9b8764"))
 
 func _build_nature() -> void:
