@@ -253,12 +253,25 @@ func _build_blocks() -> void:
 			blocks.append(Rect2(at - Vector2(3.5, 3.5), Vector2(7, 7)))
 
 ## صناديق وعربيات متروكة للاحتماء.
+func _build_vehicle(at: Vector3, paint: Color) -> void:
+	# مركبة بيئية مبسطة من أشكال ثلاثية الأبعاد مستقلة.
+	solid(at + Vector3.UP * 0.72, Vector3(3.8, 1.0, 1.85), paint)
+	solid(at + Vector3(0, 1.48, 0.05), Vector3(2.0, 0.65, 1.48), paint.darkened(0.22))
+	var glass := Color("273d49")
+	solid(at + Vector3(0, 1.5, -0.72), Vector3(1.45, 0.42, 0.035), glass)
+	solid(at + Vector3(0, 1.5, 0.82), Vector3(1.45, 0.42, 0.035), glass)
+	for x in [-1.25, 1.25]:
+		for z in [-0.92, 0.92]:
+			solid(at + Vector3(x, 0.42, z), Vector3(0.55, 0.62, 0.22), Color("202326"))
+	for x in [-1.45, 1.45]:
+		solid(at + Vector3(x, 0.82, -0.94), Vector3(0.32, 0.18, 0.08), Color("e5d6a0"))
+
 func _build_cover() -> void:
 	for at: Vector3 in _scatter(config.cover):
-		var car := _rng.randf() < 0.4
-		var dimensions := Vector3(3.6, 1.3, 1.8) if car else Vector3(1.4, 1.4, 1.4)
-		var color := Color.from_hsv(_rng.randf(), 0.5, 0.55) if car else Color("8c6b42")
-		solid(at + Vector3.UP * dimensions.y / 2.0, dimensions, color)
+		if _rng.randf() < 0.4:
+			_build_vehicle(at, Color.from_hsv(_rng.randf(), 0.5, 0.55))
+		else:
+			solid(at + Vector3.UP * 0.7, Vector3(1.4, 1.4, 1.4), Color("8c6b42"))
 
 ## معالم بصرية خفيفة تمنح الخرائط الجديدة هوية واضحة.
 func _cylinder_prop(at: Vector3, radius: float, tall: float, color: Color) -> void:
