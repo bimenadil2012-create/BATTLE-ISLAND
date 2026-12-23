@@ -23,6 +23,12 @@ var heal_left := 0.0
 var _shape := CapsuleShape3D.new()
 var _collider := CollisionShape3D.new()
 var body_mesh := MeshInstance3D.new()
+var _left_leg: MeshInstance3D
+var _right_leg: MeshInstance3D
+var _left_arm: MeshInstance3D
+var _right_arm: MeshInstance3D
+var _walk_phase := 0.0
+var _body_height := STAND_HEIGHT
 
 func setup_body(color: Color) -> void:
 	collision_layer = 2
@@ -45,8 +51,10 @@ func setup_body(color: Color) -> void:
 	_add_box_part(Vector3(0.56, 0.62, 0.24), Vector3(0, 0.08, 0.34), gear_color)
 	_add_box_part(Vector3(0.18, 0.2, 0.12), Vector3(-0.2, -0.12, -0.2), Color("776348"))
 	_add_box_part(Vector3(0.18, 0.2, 0.12), Vector3(0.2, -0.12, -0.2), Color("776348"))
-	_add_box_part(Vector3(0.16, 0.28, 0.16), Vector3(-0.36, 0.25, 0.0), vest_color)
-	_add_box_part(Vector3(0.16, 0.28, 0.16), Vector3(0.36, 0.25, 0.0), vest_color)
+	_left_leg = _add_box_part(Vector3(0.2, 0.55, 0.22), Vector3(-0.16, -0.48, 0.0), gear_color)
+	_right_leg = _add_box_part(Vector3(0.2, 0.55, 0.22), Vector3(0.16, -0.48, 0.0), gear_color)
+	_left_arm = _add_box_part(Vector3(0.18, 0.5, 0.2), Vector3(-0.42, 0.0, 0.0), vest_color)
+	_right_arm = _add_box_part(Vector3(0.18, 0.5, 0.2), Vector3(0.42, 0.0, 0.0), vest_color)
 	var head := SphereMesh.new()
 	head.radius = 0.22
 	head.height = 0.42
@@ -88,7 +96,7 @@ func setup_body(color: Color) -> void:
 	body_mesh.add_child(gun)
 	set_height(STAND_HEIGHT)
 
-func _add_box_part(dimensions: Vector3, at: Vector3, color: Color) -> void:
+func _add_box_part(dimensions: Vector3, at: Vector3, color: Color) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	var shape := BoxMesh.new()
 	shape.size = dimensions
@@ -99,9 +107,23 @@ func _add_box_part(dimensions: Vector3, at: Vector3, color: Color) -> void:
 	part.mesh = shape
 	part.position = at
 	body_mesh.add_child(part)
+	return part
+
+## حركة مرئية خفيفة أثناء المشي.
+func animate_visual(delta: float, moving: bool) -> void:
+	if moving:
+		_walk_phase += delta * 9.0
+	var swing := sin(_walk_phase) * 0.48 if moving else 0.0
+	_left_leg.rotation.x = lerpf(_left_leg.rotation.x, swing, minf(delta * 10.0, 1.0))
+	_right_leg.rotation.x = lerpf(_right_leg.rotation.x, -swing, minf(delta * 10.0, 1.0))
+	_left_arm.rotation.x = lerpf(_left_arm.rotation.x, -swing * 0.65, minf(delta * 10.0, 1.0))
+	_right_arm.rotation.x = lerpf(_right_arm.rotation.x, swing * 0.65, minf(delta * 10.0, 1.0))
+	var bob := absf(sin(_walk_phase * 2.0)) * 0.025 if moving else 0.0
+	body_mesh.position.y = lerpf(body_mesh.position.y, _body_height * 0.5 + bob, minf(delta * 10.0, 1.0))
 
 ## أصل الشخصية عند قدميها.
 func set_height(height: float) -> void:
+	_body_height = height
 	_shape.height = height
 	_collider.position.y = height / 2.0
 	(body_mesh.mesh as CapsuleMesh).height = height
