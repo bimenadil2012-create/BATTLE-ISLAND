@@ -8,15 +8,15 @@ func _initialize() -> void:
 func _run() -> void:
 	var session := LanSession.new()
 	root.add_child(session)
+	var disconnected := MultiplayerPeer.CONNECTION_DISCONNECTED
 
-	# Reject invalid input without leaving a live peer behind.
 	var invalid_port: Error = session.host(80, 2)
-	if invalid_port != ERR_INVALID_PARAMETER or session.get_connection_status() != MultiplayerAPI.CONNECTION_DISCONNECTED:
+	if invalid_port != ERR_INVALID_PARAMETER or session.get_connection_status() != disconnected:
 		push_error("LAN host accepted an invalid port or left a peer active")
 		quit(1)
 		return
 	var invalid_address: Error = session.join("   ", 24567)
-	if invalid_address != ERR_INVALID_PARAMETER or session.get_connection_status() != MultiplayerAPI.CONNECTION_DISCONNECTED:
+	if invalid_address != ERR_INVALID_PARAMETER or session.get_connection_status() != disconnected:
 		push_error("LAN client accepted an empty address or left a peer active")
 		quit(1)
 		return

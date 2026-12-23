@@ -16,7 +16,6 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
 
-## ينشئ غرفة ENet محلية. استدعاؤها من المضيف فقط.
 func host(port: int = DEFAULT_PORT, max_clients: int = MAX_CLIENTS) -> Error:
 	close()
 	if port < 1024 or port > 65535 or max_clients < 1 or max_clients > MAX_CLIENTS:
@@ -30,7 +29,6 @@ func host(port: int = DEFAULT_PORT, max_clients: int = MAX_CLIENTS) -> Error:
 	connection_status_changed.emit(multiplayer.get_connection_status())
 	return OK
 
-## يتصل بعنوان المضيف على نفس Wi-Fi أو نقطة الاتصال.
 func join(address: String, port: int = DEFAULT_PORT) -> Error:
 	close()
 	var host_address := address.strip_edges()
@@ -50,20 +48,20 @@ func close() -> void:
 	if _peer:
 		_peer.close()
 	_peer = null
-	connection_status_changed.emit(MultiplayerAPI.CONNECTION_DISCONNECTED)
+	connection_status_changed.emit(MultiplayerPeer.CONNECTION_DISCONNECTED)
 
 func is_host() -> bool:
 	return _peer != null and multiplayer.is_server()
 
 func is_connected_to_session() -> bool:
-	return _peer != null and multiplayer.get_connection_status() == MultiplayerAPI.CONNECTION_CONNECTED
+	return _peer != null and multiplayer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
 func is_connection_pending() -> bool:
-	return _peer != null and multiplayer.get_connection_status() == MultiplayerAPI.CONNECTION_CONNECTING
+	return _peer != null and multiplayer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTING
 
 func get_connection_status() -> int:
 	if _peer == null:
-		return MultiplayerAPI.CONNECTION_DISCONNECTED
+		return MultiplayerPeer.CONNECTION_DISCONNECTED
 	return multiplayer.get_connection_status()
 
 func local_peer_id() -> int:
