@@ -47,6 +47,7 @@ func show_setup() -> void:
 		Settings.map_id = ids[(ids.find(Settings.map_id) + 1) % ids.size()]
 		map_button.text = "الخريطة: " + IslandMap.MAPS[Settings.map_id].name
 		countdown = 7.0)
+	UI.label(box, "متاح الآن %d بيئة مختلفة" % IslandMap.MAPS.size(), 24)
 	_countdown_label = UI.label(box, "", 40)
 	var counts := HBoxContainer.new()
 	box.add_child(counts)
