@@ -30,12 +30,17 @@ static func load_all() -> void:
 	if file.load(PATH) != OK:
 		return
 	var saved: Dictionary = file.get_value("ui", "layout", {})
-	for id: String in saved:
-		if layout.has(id):
-			layout[id] = saved[id]
-	opacity = file.get_value("ui", "opacity", opacity)
-	sensitivity = file.get_value("play", "sensitivity", sensitivity)
-	volume = file.get_value("play", "volume", volume)
+	for id: String in layout:
+		var entry: Variant = saved.get(id, layout[id])
+		if entry is Array and entry.size() >= 3:
+			layout[id] = [
+				clampf(float(entry[0]), 0.03, 0.97),
+				clampf(float(entry[1]), 0.05, 0.95),
+				clampf(float(entry[2]), 30.0, 150.0)
+			]
+	opacity = clampf(float(file.get_value("ui", "opacity", opacity)), 0.15, 1.0)
+	sensitivity = clampf(float(file.get_value("play", "sensitivity", sensitivity)), 0.3, 2.5)
+	volume = clampf(float(file.get_value("play", "volume", volume)), 0.0, 1.0)
 	shadows = file.get_value("play", "shadows", shadows)
 	difficulty = clampi(int(file.get_value("play", "difficulty", difficulty)), 0, 2)
 	player_count = clampi(int(file.get_value("play", "players", player_count)), 10, 40)
