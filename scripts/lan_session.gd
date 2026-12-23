@@ -1,8 +1,10 @@
 extends Node
-## طبقة نقل LAN باستخدام ENet. لا تبدأ المباراة ولا تدّعي مزامنة اللعب بعد.
+## نقل LAN وجلسة انتظار بسيطة؛ مزامنة اللعب نفسها تُدار في مكوّن المباراة.
+
 signal peer_joined(peer_id: int)
 signal peer_left(peer_id: int)
 signal connection_status_changed(status: int)
+signal match_started
 
 const DEFAULT_PORT := 24567
 const MAX_CLIENTS := 8
@@ -42,6 +44,18 @@ func join(address: String, port: int = DEFAULT_PORT) -> Error:
 	multiplayer.multiplayer_peer = _peer
 	connection_status_changed.emit(multiplayer.get_connection_status())
 	return OK
+
+func start_match() -> void:
+	if not is_host():
+		return
+	_rpc_start_match.rpc()
+	match_started.emit()
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_start_match() -> void:
+	if multiplayer.is_server():
+		return
+	match_started.emit()
 
 func close() -> void:
 	multiplayer.multiplayer_peer = null
