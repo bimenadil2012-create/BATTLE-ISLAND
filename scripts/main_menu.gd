@@ -4,6 +4,7 @@ extends Control
 const UI := preload("res://scripts/ui.gd")
 const Settings := preload("res://scripts/settings.gd")
 const TouchControls := preload("res://scripts/touch_controls.gd")
+const IslandMap := preload("res://scripts/island_map.gd")
 const GAME := "res://scenes/game.tscn"
 const LEVEL_NAMES := ["سهل", "متوسط", "صعب"]
 const BACKGROUND := Color("0f3b57")
@@ -38,7 +39,12 @@ func show_setup() -> void:
 	_clear("setup")
 	countdown = 7.0
 	var box := UI.screen(self, BACKGROUND)
-	UI.label(box, "الخريطة: الجزيرة", 32)
+	var map_button := UI.button(box, "الخريطة: " + IslandMap.MAPS[Settings.map_id].name, Callable(self, "_no_op"), 572)
+	map_button.pressed.connect(func() -> void:
+		var ids: Array = IslandMap.MAPS.keys()
+		Settings.map_id = ids[(ids.find(Settings.map_id) + 1) % ids.size()]
+		map_button.text = "الخريطة: " + IslandMap.MAPS[Settings.map_id].name
+		countdown = 7.0)
 	_countdown_label = UI.label(box, "", 40)
 	var counts := HBoxContainer.new()
 	box.add_child(counts)
@@ -54,6 +60,9 @@ func show_setup() -> void:
 		countdown = 7.0)
 	box.add_child(level)
 	UI.button(box, "رجوع", show_main, 572)
+
+func _no_op() -> void:
+	pass
 
 func start(count: int) -> void:
 	page = "loading"

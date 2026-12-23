@@ -78,7 +78,7 @@ func _draw() -> void:
 	var origin := Vector2(230, 90)
 	var k := 80.0 / 100.0
 	draw_circle(origin, 80, Color(0.05, 0.2, 0.35, 0.7))
-	draw_circle(origin, 76 * k, Color(0.25, 0.45, 0.2, 0.8))
+	draw_circle(origin, 76 * k, Color(Color(game.map.config.ground), 0.8))
 	draw_arc(origin + zone.centre * k, minf(zone.radius * k, 80.0), 0, TAU, 48, Color.WHITE, 2)
 	var p: Vector3 = game.player.global_position
 	var at := origin + Vector2(p.x, p.z).limit_length(100) * k

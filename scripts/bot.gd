@@ -112,7 +112,9 @@ func _physics_process(delta: float) -> void:
 	var before := global_position
 	# الخصوم البعيدون يتحركون بحساب مبسط لتوفير الأداء.
 	if global_position.distance_squared_to(game.player.global_position) > 3600.0:
-		global_position += direction * speed * delta
+		var next := global_position + direction * speed * delta
+		if not game.map.is_blocked(next.x, next.z):
+			global_position = next
 		global_position.y = game.map.height(global_position.x, global_position.z)
 	else:
 		velocity.x = direction.x * speed

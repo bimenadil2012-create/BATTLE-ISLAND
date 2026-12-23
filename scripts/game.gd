@@ -26,6 +26,8 @@ var loot: Array = []
 var elapsed := 0.0
 var over := false
 var _slow := 0.0
+var _frames := 0
+var _frame_time := 0.0
 var _layer := CanvasLayer.new()
 var _sounds: Array[AudioStreamPlayer3D] = []
 var _shot: AudioStreamWAV
@@ -35,6 +37,7 @@ func _ready() -> void:
 	Settings.load_all()
 	_build_sky()
 	map = IslandMap.new()
+	map.id = Settings.map_id
 	add_child(map)
 	map.build()
 	zone = Zone.new()
@@ -71,9 +74,9 @@ func _spawn_points(amount: int) -> Array[Vector3]:
 			free = free and other.distance_to(p) > gap
 		for at: Vector3 in map.obstacles:
 			free = free and Vector2(at.x - x, at.z - z).length() > 2.0
-		for house: Vector2 in map.HOUSES:
+		for house: Vector2 in map.houses:
 			free = free and Vector2(x, z).distance_to(house) > 6.0
-		if free:
+		if free and not map.is_blocked(x, z, 1.0):
 			points.append(p)
 	return points
 
@@ -93,9 +96,9 @@ func _spawn_fighters(amount: int) -> void:
 		fighters.append(fighter)
 
 func _spawn_loot() -> void:
-	var kinds := ["rifle", "shotgun", "medkit", "armor", "medkit", "rifle"]
+	var kinds: Array = map.config.loot
 	var places: Array[Vector3] = []
-	for house: Vector2 in map.HOUSES:
+	for house: Vector2 in map.houses:
 		for offset in [Vector2(-2.5, -1.5), Vector2(2.5, -1.5), Vector2(0, 1)]:
 			var p: Vector2 = house + offset
 			places.append(Vector3(p.x, map.height(p.x, p.y) + 0.07, p.y))
@@ -123,6 +126,12 @@ func nearest_loot(fighter: Node3D, reach: float) -> Node3D:
 			nearest = d
 			best = item
 	return best
+
+## لقياس متوسط الأداء أثناء المباراة.
+func _process(delta: float) -> void:
+	if not over:
+		_frames += 1
+		_frame_time += delta
 
 func damage_scale(shooter: Node, victim: Object) -> float:
 	return BOT_DAMAGE[Settings.difficulty] if victim == player and shooter != player else 1.0
@@ -183,6 +192,7 @@ func _finish(won: bool, place: int) -> void:
 	UI.label(box, "ترتيبك %d من %d" % [place, fighters.size()], 36)
 	UI.label(box, "قتلى: %d    الوقت: %d:%02d" % [player.kills, int(elapsed) / 60, int(elapsed) % 60], 30)
 	UI.label(box, "الإجمالي: مباريات %d، فوز %d، قتلى %d" % [Settings.stats.matches, Settings.stats.wins, Settings.stats.kills], 24)
+	UI.label(box, "متوسط الأداء: %d FPS" % roundi(_frames / maxf(_frame_time, 0.001)), 24)
 	UI.button(box, "العب تاني", func() -> void: get_tree().reload_current_scene())
 	UI.button(box, "القائمة الرئيسية", _to_menu)
 

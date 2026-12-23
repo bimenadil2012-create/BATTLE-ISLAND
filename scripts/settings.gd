@@ -17,6 +17,7 @@ static var volume := 0.8
 static var shadows := true
 static var difficulty := 1
 static var player_count := 40
+static var map_id := "island"
 static var stats := {"matches": 0, "wins": 0, "kills": 0}
 static var loaded := false
 
@@ -37,6 +38,7 @@ static func load_all() -> void:
 	volume = file.get_value("play", "volume", volume)
 	shadows = file.get_value("play", "shadows", shadows)
 	difficulty = file.get_value("play", "difficulty", difficulty)
+	map_id = file.get_value("play", "map", map_id)
 	stats = file.get_value("stats", "totals", stats)
 
 static func save_all() -> void:
@@ -47,5 +49,6 @@ static func save_all() -> void:
 	file.set_value("play", "volume", volume)
 	file.set_value("play", "shadows", shadows)
 	file.set_value("play", "difficulty", difficulty)
+	file.set_value("play", "map", map_id)
 	file.set_value("stats", "totals", stats)
 	file.save(PATH)

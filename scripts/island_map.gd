@@ -4,11 +4,37 @@ extends Node3D
 const Door := preload("res://scripts/door.gd")
 const SIZE := 200
 const CELL := 2.0
-const HOUSES := [
-	Vector2(0, 0), Vector2(16, 6), Vector2(-15, 10), Vector2(8, -18), Vector2(-12, -15),
-	Vector2(45, 35), Vector2(-50, -30), Vector2(-40, 45), Vector2(40, -45),
-]
+## لكل خريطة طبيعة لعب مختلفة.
+const MAPS := {
+	"island": {
+		"name": "الجزيرة (متوازنة)", "base": 3.0, "hills": 7.0, "freq": 0.022, "trees": 230, "rocks": 60,
+		"sand": "c8b07a", "ground": "5d8747", "high": "7d7a62", "blocks": 0, "cover": 0,
+		"loot": ["rifle", "shotgun", "medkit", "armor", "medkit", "rifle"],
+		"houses": [Vector2(0, 0), Vector2(16, 6), Vector2(-15, 10), Vector2(8, -18), Vector2(-12, -15),
+			Vector2(45, 35), Vector2(-50, -30), Vector2(-40, 45), Vector2(40, -45)],
+	},
+	"desert": {
+		"name": "الصحراء (مسافات بعيدة)", "base": 3.0, "hills": 6.0, "freq": 0.016, "trees": 0, "rocks": 110,
+		"sand": "bfa06c", "ground": "aa8450", "high": "875d38", "blocks": 0, "cover": 25,
+		"loot": ["rifle", "rifle", "medkit", "armor", "rifle", "medkit"],
+		"houses": [Vector2(-35, -35), Vector2(-24, -38), Vector2(38, 30), Vector2(48, 24), Vector2(-30, 40),
+			Vector2(35, -35), Vector2(0, 0)],
+	},
+	"city": {
+		"name": "المدينة (قتال قريب)", "base": 2.0, "hills": 0.0, "freq": 0.02, "trees": 25, "rocks": 0,
+		"sand": "b9ab86", "ground": "6f7378", "high": "6f7378", "blocks": 1, "cover": 90,
+		"loot": ["shotgun", "shotgun", "medkit", "armor", "rifle", "medkit"],
+		"houses": [Vector2(0, 0), Vector2(18, 0), Vector2(-18, 0), Vector2(0, 18), Vector2(0, -18),
+			Vector2(36, 18), Vector2(-36, -18), Vector2(18, -36), Vector2(-18, 36), Vector2(36, -36),
+			Vector2(-36, 36), Vector2(54, 0), Vector2(-54, 0)],
+	},
+}
 
+var id := "island"
+var config: Dictionary = MAPS.island
+var houses: Array = MAPS.island.houses
+## مساحات تشغلها المباني المصمتة.
+var blocks: Array[Rect2] = []
 var obstacles: Array[Vector3] = []
 var doors: Array[Node3D] = []
 var _noise := FastNoiseLite.new()
@@ -16,24 +42,29 @@ var _rng := RandomNumberGenerator.new()
 var _materials: Dictionary = {}
 
 func build() -> void:
+	config = MAPS[id]
+	houses = config.houses
 	_noise.seed = 2027
-	_noise.frequency = 0.022
+	_noise.frequency = config.freq
 	_rng.seed = 77
 	_build_ground()
 	_build_sea()
-	for at: Vector2 in HOUSES:
+	for at: Vector2 in houses:
 		_build_house(at)
+	if config.blocks:
+		_build_blocks()
+	_build_cover()
 	_build_nature()
 
 func _raw_height(x: float, z: float) -> float:
 	var falloff := 1.0 - smoothstep(72.0, 96.0, Vector2(x, z).length())
-	var hills := 3.0 + _noise.get_noise_2d(x, z) * 7.0
+	var hills: float = config.base + _noise.get_noise_2d(x, z) * float(config.hills)
 	return lerpf(-4.0, hills, falloff)
 
 ## ارتفاع الأرض، مع تسوية ما حول البيوت.
 func height(x: float, z: float) -> float:
 	var h := _raw_height(x, z)
-	for house: Vector2 in HOUSES:
+	for house: Vector2 in houses:
 		var d := Vector2(x, z).distance_to(house)
 		if d < 11.0:
 			h = lerpf(_raw_height(house.x, house.y), h, smoothstep(6.0, 11.0, d))
@@ -61,9 +92,9 @@ func _build_ground() -> void:
 	for iz in count:
 		for ix in count:
 			var h := heights[iz * count + ix]
-			var color := Color("c8b07a")
+			var color := Color(config.sand)
 			if h > 1.0:
-				color = Color("5d8747").lerp(Color("7d7a62"), clampf((h - 5.0) / 3.0, 0, 1))
+				color = Color(config.ground).lerp(Color(config.high), clampf((h - 5.0) / 3.0, 0, 1))
 			color = color.darkened(_rng.randf() * 0.12)
 			tool.set_color(color)
 			tool.add_vertex(Vector3(ix * CELL - SIZE / 2.0, h, iz * CELL - SIZE / 2.0))
@@ -142,6 +173,32 @@ func _build_house(at: Vector2) -> void:
 	solid(Vector3(0.8, 1.15, 0), Vector3(1.55, 2.3, 0.12), Color("5a3d25"), door)
 	doors.append(door)
 
+func is_blocked(x: float, z: float, margin := 0.5) -> bool:
+	for area: Rect2 in blocks:
+		if area.grow(margin).has_point(Vector2(x, z)):
+			return true
+	return false
+
+## عمارات مصمتة بين البيوت تقطع خط الرؤية.
+func _build_blocks() -> void:
+	for gx in range(-3, 4):
+		for gz in range(-3, 4):
+			var at := Vector2(gx * 18 + 9, gz * 18 + 9)
+			if at.length() > 62.0:
+				continue
+			var tall := _rng.randf_range(5.0, 12.0)
+			var shade := Color.from_hsv(_rng.randf_range(0.0, 0.6), 0.12, _rng.randf_range(0.5, 0.8))
+			solid(Vector3(at.x, height(at.x, at.y) + tall / 2.0, at.y), Vector3(7, tall, 7), shade)
+			blocks.append(Rect2(at - Vector2(3.5, 3.5), Vector2(7, 7)))
+
+## صناديق وعربيات متروكة للاحتماء.
+func _build_cover() -> void:
+	for at: Vector3 in _scatter(config.cover):
+		var car := _rng.randf() < 0.4
+		var dimensions := Vector3(3.6, 1.3, 1.8) if car else Vector3(1.4, 1.4, 1.4)
+		var color := Color.from_hsv(_rng.randf(), 0.5, 0.55) if car else Color("8c6b42")
+		solid(at + Vector3.UP * dimensions.y / 2.0, dimensions, color)
+
 func _build_nature() -> void:
 	var trunk := CylinderMesh.new()
 	trunk.top_radius = 0.2
@@ -161,8 +218,8 @@ func _build_nature() -> void:
 	rock.radial_segments = 7
 	rock.rings = 4
 	rock.material = material(Color("7e7f7b"))
-	var trees := _scatter(230)
-	var rocks := _scatter(60)
+	var trees := _scatter(config.trees)
+	var rocks := _scatter(config.rocks)
 	_instances(trunk, trees, 1.5)
 	_instances(crown, trees, 4.2)
 	_instances(rock, rocks, 0.4)
@@ -184,9 +241,9 @@ func _scatter(amount: int) -> Array[Vector3]:
 		if not is_land(x, z):
 			continue
 		var near_house := false
-		for house: Vector2 in HOUSES:
+		for house: Vector2 in houses:
 			near_house = near_house or Vector2(x, z).distance_to(house) < 9.0
-		if not near_house:
+		if not near_house and not is_blocked(x, z, 2.0):
 			found.append(Vector3(x, height(x, z), z))
 	obstacles.append_array(found)
 	return found
