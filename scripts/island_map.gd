@@ -27,7 +27,7 @@ const MAPS := {
 		"houses": [Vector2(0, 0), Vector2(18, 0), Vector2(-18, 0), Vector2(0, 18), Vector2(0, -18),
 			Vector2(36, 18), Vector2(-36, -18), Vector2(18, -36), Vector2(-18, 36), Vector2(36, -36),
 			Vector2(-36, 36), Vector2(54, 0), Vector2(-54, 0)],
-	},,
+	},
 	"highlands": {
 		"name": "المرتفعات (تلال صخرية)", "base": 4.0, "hills": 12.0, "freq": 0.031, "trees": 75, "rocks": 135,
 		"sand": "a99a7c", "ground": "68765c", "high": "aaa99a", "blocks": 0, "cover": 35,
