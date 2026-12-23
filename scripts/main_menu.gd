@@ -15,6 +15,8 @@ var _countdown_label: Label
 
 func _ready() -> void:
 	Settings.load_all()
+	if not IslandMap.MAPS.has(Settings.map_id):
+		Settings.map_id = "island"
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	show_main()
 
