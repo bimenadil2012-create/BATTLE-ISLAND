@@ -44,6 +44,7 @@ jobs:
       - name: Run headless gameplay and LAN protocol tests
         run: |
           "$RUNNER_TEMP/godot" --headless --import
+          "$RUNNER_TEMP/godot" --headless --path . --script res://tests/test_game_boot.gd
           "$RUNNER_TEMP/godot" --headless --path . --script res://tests/test_lan_session.gd
           "$RUNNER_TEMP/godot" --headless --path . --script res://tests/test_lan_match_sync.gd
       - name: Export APK
