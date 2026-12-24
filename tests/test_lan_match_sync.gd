@@ -88,5 +88,42 @@ func _initialize() -> void:
 		quit(1)
 		return
 
+	var valid_loot := {"tick": 1, "items": [
+		{"id": 0, "kind": "medkit", "position": Vector3(1.0, 0.1, 2.0)},
+		{"id": 1, "kind": "rifle", "position": Vector3(-3.0, 0.1, 4.0)}
+	]}
+	if not LanMatchSync.is_valid_loot_state(valid_loot) or not LanMatchSync.is_newer_loot_state(valid_loot, 0):
+		push_error("A valid authoritative loot state was rejected")
+		quit(1)
+		return
+	if LanMatchSync.is_newer_loot_state(valid_loot, 1):
+		push_error("A duplicate loot state tick was accepted")
+		quit(1)
+		return
+	var bad_loot := valid_loot.duplicate(true)
+	bad_loot.items[0].kind = "unknown"
+	if LanMatchSync.is_valid_loot_state(bad_loot):
+		push_error("An unknown loot kind was accepted")
+		quit(1)
+		return
+	bad_loot = valid_loot.duplicate(true)
+	bad_loot.items[0].position = Vector3(20000.0, 0.0, 0.0)
+	if LanMatchSync.is_valid_loot_state(bad_loot):
+		push_error("An out-of-range loot position was accepted")
+		quit(1)
+		return
+	if not LanMatchSync.is_valid_match_result({"kind": "eliminated", "place": 3}):
+		push_error("A valid elimination result was rejected")
+		quit(1)
+		return
+	if not LanMatchSync.is_valid_match_result({"kind": "finished", "winner_id": 2}):
+		push_error("A valid final result was rejected")
+		quit(1)
+		return
+	if LanMatchSync.is_valid_match_result({"kind": "eliminated", "place": 0}):
+		push_error("An invalid elimination place was accepted")
+		quit(1)
+		return
+
 	print("LAN match protocol validation tests passed")
 	quit(0)

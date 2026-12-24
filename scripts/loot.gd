@@ -5,6 +5,7 @@ const Weapons := preload("res://scripts/weapons.gd")
 const COLORS := {"pistol": "d8d8d8", "rifle": "f2a43a", "shotgun": "c04bd8", "medkit": "e83a3a", "armor": "3a7de8"}
 
 var kind := "medkit"
+var network_id := -1
 
 func _ready() -> void:
 	var box := BoxMesh.new()

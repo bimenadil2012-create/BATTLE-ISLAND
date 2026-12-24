@@ -4,6 +4,8 @@ extends Node
 signal player_input_received(peer_id: int, movement: Vector2, yaw: float, pitch: float, firing: bool)
 signal snapshot_received(snapshot: Dictionary)
 signal world_state_received(state: Dictionary)
+signal loot_state_received(items: Array)
+signal match_result_received(result: Dictionary)
 
 const MAX_ACTORS := 64
 const MAX_COORDINATE := 10000.0
@@ -13,6 +15,8 @@ var _server_tick := 0
 var _last_received_tick := 0
 var _world_tick := 0
 var _last_world_tick := 0
+var _loot_tick := 0
+var _last_loot_tick := 0
 
 ## يرسل العميل مدخلاته إلى الخادم؛ لا يرسل صحة أو موقعًا أو نتائج إصابات.
 func send_player_input(movement: Vector2, yaw: float, pitch: float, firing: bool) -> void:
@@ -99,6 +103,74 @@ static func is_valid_world_state(packet: Dictionary) -> bool:
 		return false
 	return state.damage >= 0.0 and state.damage <= 100.0
 
+func broadcast_loot_state(items: Array) -> void:
+	if not multiplayer.is_server():
+		return
+	var packet := {"tick": _loot_tick + 1, "items": items}
+	if not is_valid_loot_state(packet):
+		return
+	_loot_tick += 1
+	_receive_loot_state.rpc(packet)
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _receive_loot_state(packet: Dictionary) -> void:
+	if multiplayer.is_server() or not is_newer_loot_state(packet, _last_loot_tick):
+		return
+	_last_loot_tick = packet.tick
+	loot_state_received.emit(packet.items)
+
+static func is_newer_loot_state(packet: Dictionary, last_tick: int) -> bool:
+	return is_valid_loot_state(packet) and packet.tick > last_tick
+
+static func is_valid_loot_state(packet: Dictionary) -> bool:
+	if not packet.has("tick") or not packet.has("items"):
+		return false
+	if not packet.tick is int or packet.tick <= 0 or not packet.items is Array or packet.items.size() > 256:
+		return false
+	var seen: Dictionary = {}
+	for entry: Variant in packet.items:
+		if not entry is Dictionary or not entry.has("id") or not entry.has("kind") or not entry.has("position"):
+			return false
+		if not entry.id is int or entry.id < 0 or seen.has(entry.id):
+			return false
+		if not entry.kind is String or not ["pistol", "rifle", "shotgun", "medkit", "armor"].has(entry.kind):
+			return false
+		if not entry.position is Vector3:
+			return false
+		var p: Vector3 = entry.position
+		if not is_finite(p.x) or not is_finite(p.y) or not is_finite(p.z):
+			return false
+		if absf(p.x) > MAX_COORDINATE or absf(p.y) > MAX_COORDINATE or absf(p.z) > MAX_COORDINATE:
+			return false
+		seen[entry.id] = true
+	return true
+
+func send_match_result(peer_id: int, result: Dictionary) -> void:
+	if not multiplayer.is_server() or peer_id <= 1 or not is_valid_match_result(result):
+		return
+	_receive_match_result.rpc_id(peer_id, result)
+
+func broadcast_match_result(result: Dictionary) -> void:
+	if not multiplayer.is_server() or not is_valid_match_result(result):
+		return
+	for peer_id in multiplayer.get_peers():
+		_receive_match_result.rpc_id(peer_id, result)
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_match_result(result: Dictionary) -> void:
+	if multiplayer.is_server() or not is_valid_match_result(result):
+		return
+	match_result_received.emit(result)
+
+static func is_valid_match_result(result: Dictionary) -> bool:
+	if not result.has("kind") or not result.kind is String:
+		return false
+	if result.kind == "eliminated":
+		return result.has("place") and result.place is int and result.place >= 2 and result.place <= 64
+	if result.kind == "finished":
+		return result.has("winner_id") and result.winner_id is int and result.winner_id >= 0 and result.winner_id <= 10000
+	return false
+
 static func _valid_input(movement: Vector2, yaw: float, pitch: float) -> bool:
 	return is_finite(movement.x) and is_finite(movement.y) \
 		and movement.length() <= 1.01 and is_finite(yaw) and is_finite(pitch)
@@ -133,6 +205,16 @@ static func is_valid_snapshot(packet: Dictionary) -> bool:
 				or absf(position.z) > MAX_COORDINATE or not is_finite(actor.yaw):
 			return false
 		if not is_finite(actor.health) or actor.health < 0.0 or actor.health > MAX_HEALTH:
+			return false
+		if actor.has("armor") and (not (actor.armor is float or actor.armor is int) or not is_finite(float(actor.armor)) or actor.armor < 0.0 or actor.armor > 100.0):
+			return false
+		if actor.has("medkits") and (not actor.medkits is int or actor.medkits < 0 or actor.medkits > 5):
+			return false
+		if actor.has("weapon") and (not actor.weapon is String or actor.weapon.length() > 24):
+			return false
+		if actor.has("mag") and (not actor.mag is int or actor.mag < 0 or actor.mag > 200):
+			return false
+		if actor.has("reserve") and (not actor.reserve is int or actor.reserve < 0 or actor.reserve > 1000):
 			return false
 		seen[actor.id] = true
 	return true

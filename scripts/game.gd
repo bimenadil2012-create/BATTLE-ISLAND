@@ -179,6 +179,7 @@ func _spawn_loot() -> void:
 	places.append_array(_spawn_points(50))
 	for i in places.size():
 		var item := Loot.new()
+		item.network_id = i
 		item.kind = kinds[i % kinds.size()]
 		item.position = places[i]
 		add_child(item)
@@ -212,6 +213,9 @@ func _process(delta: float) -> void:
 var _lan_sync: Node
 var _lan_remote_players: Dictionary = {}
 var _lan_snapshot_timer := 0.0
+var _loot_state_dirty := true
+var _lan_loot_initialized := false
+var _local_place := 0
 
 func _setup_lan_match() -> void:
 	if multiplayer.multiplayer_peer == null:
@@ -223,6 +227,8 @@ func _setup_lan_match() -> void:
 	_lan_sync.player_input_received.connect(_on_lan_player_input)
 	_lan_sync.snapshot_received.connect(_on_lan_snapshot)
 	_lan_sync.world_state_received.connect(_on_lan_world_state)
+	_lan_sync.loot_state_received.connect(_on_lan_loot_state)
+	_lan_sync.match_result_received.connect(_on_lan_match_result)
 	if not LANSession.is_host():
 		zone.network_driven = true
 	if LANSession.is_host():
@@ -248,6 +254,7 @@ func _add_lan_remote_player(peer_id: int) -> void:
 func _on_lan_peer_joined(peer_id: int) -> void:
 	if LANSession.is_host():
 		_add_lan_remote_player(peer_id)
+		_loot_state_dirty = true
 
 func _on_lan_peer_left(peer_id: int) -> void:
 	if _lan_remote_players.has(peer_id):
@@ -288,13 +295,25 @@ func _step_lan_sync(delta: float) -> void:
 			"shrinking": zone.shrinking,
 			"damage": zone.damage
 		})
+	if _loot_state_dirty:
+		var loot_state: Array = []
+		for item: Node3D in loot:
+			loot_state.append({"id": item.network_id, "kind": item.kind, "position": item.global_position})
+		_lan_sync.broadcast_loot_state(loot_state)
+		_loot_state_dirty = false
 	_lan_snapshot_timer += delta
 	if _lan_snapshot_timer < 0.066:
 		return
 	_lan_snapshot_timer = 0.0
 	var actors: Array = []
 	if player:
-		actors.append({"id": 1, "position": player.global_position, "yaw": player.rotation.y, "health": player.health, "alive": player.alive})
+		var host_state := {"id": 1, "position": player.global_position, "yaw": player.rotation.y, "health": player.health, "alive": player.alive, "armor": player.armor, "medkits": player.medkits}
+		if player.current != "" and player.guns.has(player.current):
+			var host_ammo: Dictionary = player.guns[player.current]
+			host_state["weapon"] = player.current
+			host_state["mag"] = int(host_ammo.mag)
+			host_state["reserve"] = int(host_ammo.reserve)
+		actors.append(host_state)
 	# Bots are simulated only by the host; snapshots let clients see their authoritative state.
 	for i in fighters.size():
 		var fighter: CharacterBody3D = fighters[i]
@@ -303,7 +322,7 @@ func _step_lan_sync(delta: float) -> void:
 		actors.append({"id": 100 + i, "position": fighter.global_position, "yaw": fighter.rotation.y, "health": fighter.health, "alive": fighter.alive})
 	for peer_id in _lan_remote_players:
 		var avatar: CharacterBody3D = _lan_remote_players[peer_id]
-		var actor_state := {"id": int(peer_id), "position": avatar.global_position, "yaw": avatar.rotation.y, "health": avatar.health, "alive": avatar.alive}
+		var actor_state := {"id": int(peer_id), "position": avatar.global_position, "yaw": avatar.rotation.y, "health": avatar.health, "alive": avatar.alive, "armor": avatar.armor, "medkits": avatar.medkits}
 		if avatar.current != "" and avatar.guns.has(avatar.current):
 			var ammo: Dictionary = avatar.guns[avatar.current]
 			actor_state["weapon"] = avatar.current
@@ -315,6 +334,36 @@ func _step_lan_sync(delta: float) -> void:
 func _on_lan_world_state(state: Dictionary) -> void:
 	if not LANSession.is_host() and zone:
 		zone.apply_network_state(state)
+
+func _on_lan_loot_state(items: Array) -> void:
+	if LANSession.is_host():
+		return
+	var incoming: Dictionary = {}
+	for entry: Dictionary in items:
+		incoming[int(entry.id)] = entry
+	if not _lan_loot_initialized:
+		for old_item in loot:
+			old_item.queue_free()
+		loot.clear()
+		_lan_loot_initialized = true
+	else:
+		for old_item in loot.duplicate():
+			if not incoming.has(old_item.network_id):
+				loot.erase(old_item)
+				old_item.queue_free()
+	for entry: Dictionary in items:
+		var found: Node3D = null
+		for current_item in loot:
+			if current_item.network_id == int(entry.id):
+				found = current_item
+				break
+		if found == null:
+			found = Loot.new()
+			found.network_id = int(entry.id)
+			found.kind = str(entry.kind)
+			add_child(found)
+			loot.append(found)
+		found.global_position = entry.position
 
 func _on_lan_snapshot(snapshot: Dictionary) -> void:
 	if LANSession.is_host():
@@ -329,6 +378,10 @@ func _on_lan_snapshot(snapshot: Dictionary) -> void:
 		if actor_id == local_id:
 			if player:
 				player.health = actor.health
+				if actor.has("armor"):
+					player.armor = float(actor.armor)
+				if actor.has("medkits"):
+					player.medkits = int(actor.medkits)
 				if actor.has("weapon") and player.guns.has(actor.weapon):
 					player.guns[actor.weapon].mag = int(actor.mag)
 					player.guns[actor.weapon].reserve = int(actor.reserve)
@@ -407,18 +460,61 @@ func _physics_process(delta: float) -> void:
 			fighter.global_position.y = map.height(fighter.global_position.x, fighter.global_position.z) + 1.0
 		if not fighter.alive:
 			continue
-		for item in loot.duplicate():
-			if fighter.global_position.distance_squared_to(item.global_position) < 2.6 and item.take(fighter):
-				loot.erase(item)
-				item.queue_free()
+		if not LANSession.is_connected_to_session() or LANSession.is_host():
+			for item in loot.duplicate():
+				if fighter.global_position.distance_squared_to(item.global_position) < 2.6 and item.take(fighter):
+					loot.erase(item)
+					item.queue_free()
+					if LANSession.is_host():
+						_loot_state_dirty = true
 
 func on_death(victim: Node, _killer: Node) -> void:
 	victim.collision_layer = 0
 	victim.visible = false
+	if LANSession.is_host() and not _lan_remote_players.is_empty():
+		if victim == player:
+			_local_place = alive_count() + 1
+			controls.reset()
+			controls.visible = false
+			controls.set_process_input(false)
+		else:
+			for peer_id in _lan_remote_players:
+				if _lan_remote_players[peer_id] == victim:
+					_lan_sync.send_match_result(int(peer_id), {"kind": "eliminated", "place": alive_count() + 1})
+					break
+		if alive_count() <= 1:
+			var winner_id := _lan_actor_id(_last_alive_fighter())
+			_lan_sync.broadcast_match_result({"kind": "finished", "winner_id": winner_id})
+			if player:
+				_finish.call_deferred(player.alive, 1 if player.alive else maxi(_local_place, 2))
+		return
 	if victim == player:
 		_finish.call_deferred(false, alive_count() + 1)
 	elif player and player.alive and alive_count() == 1:
 		_finish.call_deferred(true, 1)
+
+func _last_alive_fighter() -> Node:
+	for fighter in fighters:
+		if fighter.alive:
+			return fighter
+	return null
+
+func _lan_actor_id(actor: Node) -> int:
+	if actor == player:
+		return 1
+	for peer_id in _lan_remote_players:
+		if _lan_remote_players[peer_id] == actor:
+			return int(peer_id)
+	return 100 + fighters.find(actor)
+
+func _on_lan_match_result(result: Dictionary) -> void:
+	if LANSession.is_host() or over:
+		return
+	if result.kind == "eliminated":
+		_finish(false, int(result.place))
+	elif result.kind == "finished":
+		var won := int(result.winner_id) == LANSession.local_peer_id()
+		_finish(won, 1 if won else 2)
 
 func _finish(won: bool, place: int) -> void:
 	if over or not player:
@@ -433,7 +529,8 @@ func _finish(won: bool, place: int) -> void:
 	Settings.save_all()
 	var box := UI.screen(_layer, Color(0, 0, 0, 0.75))
 	UI.label(box, "فزت! 🏆" if won else "انتهت المباراة", 64)
-	UI.label(box, "ترتيبك %d من %d" % [place, fighters.size()], 36)
+	var total_players := Settings.player_count if LANSession.is_connected_to_session() else fighters.size()
+	UI.label(box, "ترتيبك %d من %d" % [place, total_players], 36)
 	UI.label(box, "قتلى: %d    الوقت: %d:%02d" % [player.kills, int(elapsed) / 60, int(elapsed) % 60], 30)
 	UI.label(box, "الإجمالي: مباريات %d، فوز %d، قتلى %d" % [Settings.stats.matches, Settings.stats.wins, Settings.stats.kills], 24)
 	UI.label(box, "متوسط الأداء: %d FPS" % roundi(_frames / maxf(_frame_time, 0.001)), 24)
