@@ -19,9 +19,12 @@ func _run() -> void:
 		quit(2)
 		return
 	session = LanSession.new()
+	session.name = "LanSessionTest"
 	root.add_child(session)
 	sync = Node.new()
+	sync.name = "LanMatchSyncTest"
 	sync.set_script(LanMatchSync)
+	sync.set_multiplayer_authority(1)
 	root.add_child(sync)
 	if args[0] == "host":
 		await _run_host()
