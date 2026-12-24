@@ -1,7 +1,7 @@
 extends Node
 ## بروتوكول أولي لمزامنة المباراة: الخادم يملك الحالة، والعملاء يرسلون مدخلات فقط.
 
-signal player_input_received(peer_id: int, movement: Vector2, yaw: float, pitch: float)
+signal player_input_received(peer_id: int, movement: Vector2, yaw: float, pitch: float, firing: bool)
 signal snapshot_received(snapshot: Dictionary)
 signal world_state_received(state: Dictionary)
 
@@ -15,22 +15,22 @@ var _world_tick := 0
 var _last_world_tick := 0
 
 ## يرسل العميل مدخلاته إلى الخادم؛ لا يرسل صحة أو موقعًا أو نتائج إصابات.
-func send_player_input(movement: Vector2, yaw: float, pitch: float) -> void:
+func send_player_input(movement: Vector2, yaw: float, pitch: float, firing: bool) -> void:
 	if multiplayer.multiplayer_peer == null or multiplayer.is_server():
 		return
 	if not _valid_input(movement, yaw, pitch):
 		return
-	_submit_player_input.rpc_id(1, movement.limit_length(1.0), wrapf(yaw, -PI, PI), clampf(pitch, -1.3, 1.2))
+	_submit_player_input.rpc_id(1, movement.limit_length(1.0), wrapf(yaw, -PI, PI), clampf(pitch, -1.3, 1.2), firing)
 
 ## يستقبل الخادم مدخلات العميل فقط.
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _submit_player_input(movement: Vector2, yaw: float, pitch: float) -> void:
+func _submit_player_input(movement: Vector2, yaw: float, pitch: float, firing: bool) -> void:
 	if not multiplayer.is_server() or not _valid_input(movement, yaw, pitch):
 		return
 	var sender := multiplayer.get_remote_sender_id()
 	if sender <= 1:
 		return
-	player_input_received.emit(sender, movement.limit_length(1.0), wrapf(yaw, -PI, PI), clampf(pitch, -1.3, 1.2))
+	player_input_received.emit(sender, movement.limit_length(1.0), wrapf(yaw, -PI, PI), clampf(pitch, -1.3, 1.2), firing)
 
 ## يستدعيها الخادم بعد تحديث الحالة الموثوقة للمباراة.
 func broadcast_snapshot(actors: Array) -> void:

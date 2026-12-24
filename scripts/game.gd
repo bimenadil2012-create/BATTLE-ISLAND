@@ -5,6 +5,7 @@ const Settings := preload("res://scripts/settings.gd")
 const UI := preload("res://scripts/ui.gd")
 const Player := preload("res://scripts/player.gd")
 const Bot := preload("res://scripts/bot.gd")
+const Combatant := preload("res://scripts/combatant.gd")
 const IslandMap := preload("res://scripts/island_map.gd")
 const Zone := preload("res://scripts/zone.gd")
 const Loot := preload("res://scripts/loot.gd")
@@ -233,22 +234,16 @@ func _setup_lan_match() -> void:
 func _add_lan_remote_player(peer_id: int) -> void:
 	if _lan_remote_players.has(peer_id):
 		return
-	var avatar := Node3D.new()
+	# المضيف ينشئ شخصية قتالية حقيقية للعميل؛ لا يثق بحالة الصحة أو الإصابة من العميل.
+	var avatar: CharacterBody3D = Combatant.new()
 	avatar.name = "RemotePlayer_%d" % peer_id
-	var mesh_instance := MeshInstance3D.new()
-	var mesh := CapsuleMesh.new()
-	mesh.radius = 0.35
-	mesh.height = 1.8
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color("4b91d1")
-	material.roughness = 0.8
-	mesh.material = material
-	mesh_instance.mesh = mesh
-	mesh_instance.position.y = 0.9
-	avatar.add_child(mesh_instance)
+	avatar.game = self
+	avatar.setup_body(Color("4b91d1"))
 	add_child(avatar)
 	avatar.global_position = player.global_position + Vector3(2.0 + _lan_remote_players.size(), 0.0, 2.0)
+	avatar.give_gun("pistol", 36)
 	_lan_remote_players[peer_id] = avatar
+	fighters.append(avatar)
 
 func _on_lan_peer_joined(peer_id: int) -> void:
 	if LANSession.is_host():
@@ -256,18 +251,25 @@ func _on_lan_peer_joined(peer_id: int) -> void:
 
 func _on_lan_peer_left(peer_id: int) -> void:
 	if _lan_remote_players.has(peer_id):
-		var avatar: Node3D = _lan_remote_players[peer_id]
+		var avatar: CharacterBody3D = _lan_remote_players[peer_id]
+		fighters.erase(avatar)
 		avatar.queue_free()
 		_lan_remote_players.erase(peer_id)
 
-func _on_lan_player_input(peer_id: int, movement: Vector2, yaw: float, _pitch: float) -> void:
+func _on_lan_player_input(peer_id: int, movement: Vector2, yaw: float, pitch: float, firing: bool) -> void:
 	if not LANSession.is_host() or not _lan_remote_players.has(peer_id):
 		return
-	var avatar: Node3D = _lan_remote_players[peer_id]
+	var avatar: CharacterBody3D = _lan_remote_players[peer_id]
 	avatar.rotation.y = yaw
 	var direction := avatar.transform.basis * Vector3(movement.x, 0.0, movement.y)
-	avatar.global_position += direction * 5.5 * get_physics_process_delta_time()
-	avatar.global_position.y = map.height(avatar.global_position.x, avatar.global_position.z) + 0.9
+	var next_position := avatar.global_position + direction * 5.5 * get_physics_process_delta_time()
+	if map.is_land(next_position.x, next_position.z) and not map.is_blocked(next_position.x, next_position.z, 0.45):
+		avatar.global_position = next_position
+	avatar.global_position.y = map.height(avatar.global_position.x, avatar.global_position.z)
+	if firing and avatar.alive:
+		var cp := cos(pitch)
+		var aim_direction := Vector3(-sin(yaw) * cp, sin(pitch), -cos(yaw) * cp).normalized()
+		avatar.fire_at(avatar.eye() + aim_direction * 150.0, 0.012)
 
 var _world_snapshot_timer := 0.0
 
@@ -295,12 +297,12 @@ func _step_lan_sync(delta: float) -> void:
 	# Bots are simulated only by the host; snapshots let clients see their authoritative state.
 	for i in fighters.size():
 		var fighter: CharacterBody3D = fighters[i]
-		if fighter == player:
+		if fighter == player or _lan_remote_players.values().has(fighter):
 			continue
 		actors.append({"id": 100 + i, "position": fighter.global_position, "yaw": fighter.rotation.y, "health": fighter.health, "alive": fighter.alive})
 	for peer_id in _lan_remote_players:
-		var avatar: Node3D = _lan_remote_players[peer_id]
-		actors.append({"id": int(peer_id), "position": avatar.global_position, "yaw": avatar.rotation.y, "health": 100.0, "alive": true})
+		var avatar: CharacterBody3D = _lan_remote_players[peer_id]
+		actors.append({"id": int(peer_id), "position": avatar.global_position, "yaw": avatar.rotation.y, "health": avatar.health, "alive": avatar.alive})
 	_lan_sync.broadcast_snapshot(actors)
 
 func _on_lan_world_state(state: Dictionary) -> void:
@@ -314,8 +316,14 @@ func _on_lan_snapshot(snapshot: Dictionary) -> void:
 	for actor: Dictionary in snapshot.actors:
 		var actor_id: int = actor.id
 		if actor_id == local_id:
-			if player and player.alive:
-				player.global_position = player.global_position.lerp(actor.position, 0.35)
+			if player:
+				player.health = actor.health
+				if not actor.alive and player.alive:
+					player.alive = false
+					player.visible = false
+					player.collision_layer = 0
+				elif actor.alive and player.alive:
+					player.global_position = player.global_position.lerp(actor.position, 0.35)
 			continue
 		if not _lan_remote_players.has(actor_id):
 			var avatar := Node3D.new()
@@ -557,7 +565,7 @@ func _build_sky() -> void:
 	sun.directional_shadow_max_distance = 35.0
 	add_child(sun)
 
-func send_lan_input(movement: Vector2, yaw: float, pitch: float) -> void:
+func send_lan_input(movement: Vector2, yaw: float, pitch: float, firing: bool) -> void:
 	if _lan_sync == null or LANSession.is_host() or not LANSession.is_connected_to_session():
 		return
-	_lan_sync.send_player_input(movement, yaw, pitch)
+	_lan_sync.send_player_input(movement, yaw, pitch, firing)
