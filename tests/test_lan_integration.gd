@@ -8,6 +8,7 @@ var session: Node
 var sync: Node
 var received := {"snapshot": false, "zone": false, "loot": false, "result": false}
 var action_received := false
+var client_acknowledged := false
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -39,10 +40,10 @@ func _run_host() -> void:
 		quit(1)
 		return
 	var deadline := Time.get_ticks_msec() + 10000
-	while not action_received and Time.get_ticks_msec() < deadline:
+	while not client_acknowledged and Time.get_ticks_msec() < deadline:
 		await process_frame
-	if not action_received:
-		push_error("Host did not receive the client's validated action")
+	if not client_acknowledged:
+		push_error("Host did not receive the client's acknowledgement after all packets")
 		session.close()
 		quit(1)
 		return
@@ -51,7 +52,12 @@ func _run_host() -> void:
 	quit(0)
 
 func _on_player_action(peer_id: int, action: String) -> void:
-	if peer_id <= 1 or action != "reload":
+	if peer_id <= 1:
+		return
+	if action == "switch":
+		client_acknowledged = true
+		return
+	if action != "reload":
 		return
 	action_received = true
 	sync.broadcast_snapshot([{
@@ -93,6 +99,7 @@ func _run_client() -> void:
 		session.close()
 		quit(1)
 		return
+	sync.send_player_action("switch")
 	session.close()
 	print("LAN client received snapshot, zone, loot, and match result")
 	quit(0)
