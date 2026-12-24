@@ -317,7 +317,7 @@ func _step_lan_sync(delta: float) -> void:
 	_lan_snapshot_timer = 0.0
 	var actors: Array = []
 	if player:
-		var host_state := {"id": 1, "position": player.global_position, "yaw": player.rotation.y, "health": player.health, "alive": player.alive, "armor": player.armor, "medkits": player.medkits, "reload_left": player.reload_left, "heal_left": player.heal_left}
+		var host_state := {"id": 1, "position": player.global_position, "yaw": player.rotation.y, "health": player.health, "alive": player.alive, "armor": player.armor, "medkits": player.medkits, "reload_left": player.reload_left, "heal_left": player.heal_left, "guns": player.guns.duplicate(true)}
 		if player.current != "" and player.guns.has(player.current):
 			var host_ammo: Dictionary = player.guns[player.current]
 			host_state["weapon"] = player.current
@@ -332,7 +332,7 @@ func _step_lan_sync(delta: float) -> void:
 		actors.append({"id": 100 + i, "position": fighter.global_position, "yaw": fighter.rotation.y, "health": fighter.health, "alive": fighter.alive})
 	for peer_id in _lan_remote_players:
 		var avatar: CharacterBody3D = _lan_remote_players[peer_id]
-		var actor_state := {"id": int(peer_id), "position": avatar.global_position, "yaw": avatar.rotation.y, "health": avatar.health, "alive": avatar.alive, "armor": avatar.armor, "medkits": avatar.medkits, "reload_left": avatar.reload_left, "heal_left": avatar.heal_left}
+		var actor_state := {"id": int(peer_id), "position": avatar.global_position, "yaw": avatar.rotation.y, "health": avatar.health, "alive": avatar.alive, "armor": avatar.armor, "medkits": avatar.medkits, "reload_left": avatar.reload_left, "heal_left": avatar.heal_left, "guns": avatar.guns.duplicate(true)}
 		if avatar.current != "" and avatar.guns.has(avatar.current):
 			var ammo: Dictionary = avatar.guns[avatar.current]
 			actor_state["weapon"] = avatar.current
@@ -392,10 +392,14 @@ func _on_lan_snapshot(snapshot: Dictionary) -> void:
 					player.armor = float(actor.armor)
 				if actor.has("medkits"):
 					player.medkits = int(actor.medkits)
+				if actor.has("guns") and actor.guns is Dictionary:
+					player.guns = actor.guns.duplicate(true)
 				if actor.has("weapon") and player.guns.has(actor.weapon):
 					player.current = actor.weapon
-					player.guns[actor.weapon].mag = int(actor.mag)
-					player.guns[actor.weapon].reserve = int(actor.reserve)
+					if actor.has("mag"):
+						player.guns[actor.weapon].mag = int(actor.mag)
+					if actor.has("reserve"):
+						player.guns[actor.weapon].reserve = int(actor.reserve)
 				if actor.has("reload_left"):
 					player.reload_left = float(actor.reload_left)
 				if actor.has("heal_left"):

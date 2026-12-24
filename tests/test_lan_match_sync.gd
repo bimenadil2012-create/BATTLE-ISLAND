@@ -144,6 +144,22 @@ func _initialize() -> void:
 		push_error("An unsupported player action was accepted")
 		quit(1)
 		return
+	var inventory_actor := valid_actor.duplicate(true)
+	inventory_actor["guns"] = {"pistol": {"mag": 8, "reserve": 24}, "rifle": {"mag": 30, "reserve": 60}}
+	if not LanMatchSync.is_valid_snapshot({"tick": 8, "actors": [inventory_actor]}):
+		push_error("A valid multi-weapon inventory snapshot was rejected")
+		quit(1)
+		return
+	inventory_actor["guns"] = {"laser": {"mag": 8, "reserve": 24}}
+	if LanMatchSync.is_valid_snapshot({"tick": 9, "actors": [inventory_actor]}):
+		push_error("An unknown weapon in inventory was accepted")
+		quit(1)
+		return
+	inventory_actor["guns"] = {"rifle": {"mag": 999, "reserve": 24}}
+	if LanMatchSync.is_valid_snapshot({"tick": 10, "actors": [inventory_actor]}):
+		push_error("Out-of-range ammunition in inventory was accepted")
+		quit(1)
+		return
 
 	print("LAN match protocol validation tests passed")
 	quit(0)

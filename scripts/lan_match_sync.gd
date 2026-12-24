@@ -239,5 +239,18 @@ static func is_valid_snapshot(packet: Dictionary) -> bool:
 			return false
 		if actor.has("heal_left") and (not (actor.heal_left is float or actor.heal_left is int) or not is_finite(float(actor.heal_left)) or actor.heal_left < 0.0 or actor.heal_left > 20.0):
 			return false
+		if actor.has("guns"):
+			if not actor.guns is Dictionary or actor.guns.size() > 3:
+				return false
+			for weapon_id in actor.guns:
+				if not ["pistol", "rifle", "shotgun"].has(weapon_id):
+					return false
+				var ammo_value: Variant = actor.guns[weapon_id]
+				if not ammo_value is Dictionary or not ammo_value.has("mag") or not ammo_value.has("reserve"):
+					return false
+				if not ammo_value.mag is int or not ammo_value.reserve is int:
+					return false
+				if ammo_value.mag < 0 or ammo_value.mag > 200 or ammo_value.reserve < 0 or ammo_value.reserve > 1000:
+					return false
 		seen[actor.id] = true
 	return true
