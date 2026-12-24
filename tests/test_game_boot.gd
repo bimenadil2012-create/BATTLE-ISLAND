@@ -18,7 +18,7 @@ func _run() -> void:
 	assert(game.map != null, "map was not created")
 	assert(game.player != null, "local player was not created")
 	assert(game.player.camera != null, "player camera was not created")
-	assert(get_root().get_camera_3d() == game.player.camera, "player camera is not active")
+	assert(game.get_viewport().get_camera_3d() == game.player.camera, "player camera is not active")
 	assert(game.hud != null, "HUD was not created")
 	assert(game.controls != null, "touch controls were not created")
 	print("GAME_BOOT_OK: map, player, active camera, HUD and touch controls are ready")
