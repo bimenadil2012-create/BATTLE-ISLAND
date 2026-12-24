@@ -2,6 +2,7 @@ extends Node
 ## بروتوكول أولي لمزامنة المباراة: الخادم يملك الحالة، والعملاء يرسلون مدخلات فقط.
 
 signal player_input_received(peer_id: int, movement: Vector2, yaw: float, pitch: float, firing: bool)
+signal player_action_received(peer_id: int, action: String)
 signal snapshot_received(snapshot: Dictionary)
 signal world_state_received(state: Dictionary)
 signal loot_state_received(items: Array)
@@ -25,6 +26,24 @@ func send_player_input(movement: Vector2, yaw: float, pitch: float, firing: bool
 	if not _valid_input(movement, yaw, pitch):
 		return
 	_submit_player_input.rpc_id(1, movement.limit_length(1.0), wrapf(yaw, -PI, PI), clampf(pitch, -1.3, 1.2), firing)
+
+## طلبات الإجراءات البسيطة؛ ينفذها المضيف بعد التحقق من اسم الإجراء والمرسل.
+func send_player_action(action: String) -> void:
+	if multiplayer.multiplayer_peer == null or multiplayer.is_server() or not is_valid_player_action(action):
+		return
+	_submit_player_action.rpc_id(1, action)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _submit_player_action(action: String) -> void:
+	if not multiplayer.is_server() or not is_valid_player_action(action):
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if sender <= 1:
+		return
+	player_action_received.emit(sender, action)
+
+static func is_valid_player_action(action: String) -> bool:
+	return ["reload", "heal", "switch"].has(action)
 
 ## يستقبل الخادم مدخلات العميل فقط.
 @rpc("any_peer", "call_remote", "unreliable_ordered")
@@ -215,6 +234,10 @@ static func is_valid_snapshot(packet: Dictionary) -> bool:
 		if actor.has("mag") and (not actor.mag is int or actor.mag < 0 or actor.mag > 200):
 			return false
 		if actor.has("reserve") and (not actor.reserve is int or actor.reserve < 0 or actor.reserve > 1000):
+			return false
+		if actor.has("reload_left") and (not (actor.reload_left is float or actor.reload_left is int) or not is_finite(float(actor.reload_left)) or actor.reload_left < 0.0 or actor.reload_left > 20.0):
+			return false
+		if actor.has("heal_left") and (not (actor.heal_left is float or actor.heal_left is int) or not is_finite(float(actor.heal_left)) or actor.heal_left < 0.0 or actor.heal_left > 20.0):
 			return false
 		seen[actor.id] = true
 	return true

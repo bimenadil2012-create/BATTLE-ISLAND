@@ -225,6 +225,7 @@ func _setup_lan_match() -> void:
 	_lan_sync.name = "LANMatchSync"
 	add_child(_lan_sync)
 	_lan_sync.player_input_received.connect(_on_lan_player_input)
+	_lan_sync.player_action_received.connect(_on_lan_player_action)
 	_lan_sync.snapshot_received.connect(_on_lan_snapshot)
 	_lan_sync.world_state_received.connect(_on_lan_world_state)
 	_lan_sync.loot_state_received.connect(_on_lan_loot_state)
@@ -262,6 +263,15 @@ func _on_lan_peer_left(peer_id: int) -> void:
 		fighters.erase(avatar)
 		avatar.queue_free()
 		_lan_remote_players.erase(peer_id)
+
+func _on_lan_player_action(peer_id: int, action: String) -> void:
+	if not LANSession.is_host() or not _lan_remote_players.has(peer_id):
+		return
+	var avatar = _lan_remote_players[peer_id]
+	match action:
+		"reload": avatar.start_reload()
+		"heal": avatar.start_heal()
+		"switch": avatar.next_gun()
 
 func _on_lan_player_input(peer_id: int, movement: Vector2, yaw: float, pitch: float, firing: bool) -> void:
 	if not LANSession.is_host() or not _lan_remote_players.has(peer_id):
@@ -307,7 +317,7 @@ func _step_lan_sync(delta: float) -> void:
 	_lan_snapshot_timer = 0.0
 	var actors: Array = []
 	if player:
-		var host_state := {"id": 1, "position": player.global_position, "yaw": player.rotation.y, "health": player.health, "alive": player.alive, "armor": player.armor, "medkits": player.medkits}
+		var host_state := {"id": 1, "position": player.global_position, "yaw": player.rotation.y, "health": player.health, "alive": player.alive, "armor": player.armor, "medkits": player.medkits, "reload_left": player.reload_left, "heal_left": player.heal_left}
 		if player.current != "" and player.guns.has(player.current):
 			var host_ammo: Dictionary = player.guns[player.current]
 			host_state["weapon"] = player.current
@@ -322,7 +332,7 @@ func _step_lan_sync(delta: float) -> void:
 		actors.append({"id": 100 + i, "position": fighter.global_position, "yaw": fighter.rotation.y, "health": fighter.health, "alive": fighter.alive})
 	for peer_id in _lan_remote_players:
 		var avatar: CharacterBody3D = _lan_remote_players[peer_id]
-		var actor_state := {"id": int(peer_id), "position": avatar.global_position, "yaw": avatar.rotation.y, "health": avatar.health, "alive": avatar.alive, "armor": avatar.armor, "medkits": avatar.medkits}
+		var actor_state := {"id": int(peer_id), "position": avatar.global_position, "yaw": avatar.rotation.y, "health": avatar.health, "alive": avatar.alive, "armor": avatar.armor, "medkits": avatar.medkits, "reload_left": avatar.reload_left, "heal_left": avatar.heal_left}
 		if avatar.current != "" and avatar.guns.has(avatar.current):
 			var ammo: Dictionary = avatar.guns[avatar.current]
 			actor_state["weapon"] = avatar.current
@@ -383,8 +393,13 @@ func _on_lan_snapshot(snapshot: Dictionary) -> void:
 				if actor.has("medkits"):
 					player.medkits = int(actor.medkits)
 				if actor.has("weapon") and player.guns.has(actor.weapon):
+					player.current = actor.weapon
 					player.guns[actor.weapon].mag = int(actor.mag)
 					player.guns[actor.weapon].reserve = int(actor.reserve)
+				if actor.has("reload_left"):
+					player.reload_left = float(actor.reload_left)
+				if actor.has("heal_left"):
+					player.heal_left = float(actor.heal_left)
 				if not actor.alive and player.alive:
 					player.alive = false
 					player.visible = false
@@ -541,6 +556,9 @@ func _finish(won: bool, place: int) -> void:
 
 func _on_action(id: String) -> void:
 	if not player or over:
+		return
+	if LANSession.is_connected_to_session() and not LANSession.is_host() and ["reload", "heal", "switch"].has(id):
+		_lan_sync.send_player_action(id)
 		return
 	match id:
 		"fire": player.pull_trigger()

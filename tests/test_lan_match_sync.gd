@@ -136,6 +136,14 @@ func _initialize() -> void:
 		push_error("An invalid elimination place was accepted")
 		quit(1)
 		return
+	if not LanMatchSync.is_valid_player_action("reload") or not LanMatchSync.is_valid_player_action("heal") or not LanMatchSync.is_valid_player_action("switch"):
+		push_error("A supported player action was rejected")
+		quit(1)
+		return
+	if LanMatchSync.is_valid_player_action("set_health") or LanMatchSync.is_valid_player_action("teleport"):
+		push_error("An unsupported player action was accepted")
+		quit(1)
+		return
 
 	print("LAN match protocol validation tests passed")
 	quit(0)
