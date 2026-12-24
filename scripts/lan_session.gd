@@ -33,7 +33,7 @@ func host(port: int = DEFAULT_PORT, max_clients: int = MAX_CLIENTS) -> Error:
 		return result
 	_peer = candidate
 	multiplayer.multiplayer_peer = _peer
-	connection_status_changed.emit(multiplayer.get_connection_status())
+	connection_status_changed.emit(get_connection_status())
 	return OK
 
 func join(address: String, port: int = DEFAULT_PORT) -> Error:
@@ -47,7 +47,7 @@ func join(address: String, port: int = DEFAULT_PORT) -> Error:
 		return result
 	_peer = candidate
 	multiplayer.multiplayer_peer = _peer
-	connection_status_changed.emit(multiplayer.get_connection_status())
+	connection_status_changed.emit(get_connection_status())
 	return OK
 
 func start_match(map_id: String, player_count: int) -> void:
@@ -77,15 +77,15 @@ func is_host() -> bool:
 	return _peer != null and multiplayer.is_server()
 
 func is_connected_to_session() -> bool:
-	return _peer != null and multiplayer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+	return _peer != null and get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
 func is_connection_pending() -> bool:
-	return _peer != null and multiplayer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTING
+	return _peer != null and get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTING
 
 func get_connection_status() -> int:
 	if _peer == null:
 		return MultiplayerPeer.CONNECTION_DISCONNECTED
-	return multiplayer.get_connection_status()
+	return _peer.get_connection_status()
 
 func local_peer_id() -> int:
 	if _peer == null:
@@ -109,14 +109,14 @@ func connected_peer_ids() -> PackedInt32Array:
 
 func _on_peer_connected(peer_id: int) -> void:
 	peer_joined.emit(peer_id)
-	connection_status_changed.emit(multiplayer.get_connection_status())
+	connection_status_changed.emit(get_connection_status())
 
 func _on_peer_disconnected(peer_id: int) -> void:
 	peer_left.emit(peer_id)
-	connection_status_changed.emit(multiplayer.get_connection_status())
+	connection_status_changed.emit(get_connection_status())
 
 func _on_connected_to_server() -> void:
-	connection_status_changed.emit(multiplayer.get_connection_status())
+	connection_status_changed.emit(get_connection_status())
 
 func _on_connection_failed() -> void:
 	close()
