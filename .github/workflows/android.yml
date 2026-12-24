@@ -46,6 +46,13 @@ jobs:
           "$RUNNER_TEMP/godot" --headless --import
           "$RUNNER_TEMP/godot" --headless --path . --script res://tests/test_lan_session.gd
           "$RUNNER_TEMP/godot" --headless --path . --script res://tests/test_lan_match_sync.gd
+          "$RUNNER_TEMP/godot" --headless --path . --script res://tests/test_lan_integration.gd -- host > "$RUNNER_TEMP/lan-host.log" 2>&1 &
+          host_pid=$!
+          trap 'kill "$host_pid" 2>/dev/null || true' EXIT
+          sleep 1
+          "$RUNNER_TEMP/godot" --headless --path . --script res://tests/test_lan_integration.gd -- client
+          wait "$host_pid"
+          trap - EXIT
       - name: Export APK
         env:
           GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ runner.temp }}/debug.keystore
