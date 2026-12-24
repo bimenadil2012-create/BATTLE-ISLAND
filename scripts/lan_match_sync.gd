@@ -170,13 +170,16 @@ func send_match_result(peer_id: int, result: Dictionary) -> void:
 	_receive_match_result.rpc_id(peer_id, result)
 
 func broadcast_match_result(result: Dictionary) -> void:
+	print("LAN DEBUG broadcast result server=", multiplayer.is_server(), " valid=", is_valid_match_result(result), " peers=", multiplayer.get_peers())
 	if not multiplayer.is_server() or not is_valid_match_result(result):
 		return
 	for peer_id in multiplayer.get_peers():
+		print("LAN DEBUG send result to ", peer_id)
 		_receive_match_result.rpc_id(peer_id, result)
 
 @rpc("authority", "call_remote", "reliable")
 func _receive_match_result(result: Dictionary) -> void:
+	print("LAN DEBUG receive result server=", multiplayer.is_server(), " valid=", is_valid_match_result(result), " data=", result)
 	if multiplayer.is_server() or not is_valid_match_result(result):
 		return
 	match_result_received.emit(result)
