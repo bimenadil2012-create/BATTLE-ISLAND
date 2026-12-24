@@ -28,6 +28,66 @@ const MAPS := {
 			Vector2(36, 18), Vector2(-36, -18), Vector2(18, -36), Vector2(-18, 36), Vector2(36, -36),
 			Vector2(-36, 36), Vector2(54, 0), Vector2(-54, 0)],
 	},
+	"highlands": {
+		"name": "المرتفعات (تلال صخرية)", "base": 4.0, "hills": 12.0, "freq": 0.031, "trees": 75, "rocks": 135,
+		"sand": "a99a7c", "ground": "68765c", "high": "aaa99a", "blocks": 0, "cover": 35,
+		"loot": ["rifle", "medkit", "armor", "shotgun"],
+		"houses": [Vector2(-42, -32), Vector2(-30, 34), Vector2(35, -38), Vector2(42, 32), Vector2(0, 0), Vector2(12, 18)],
+	},
+	"snow": {
+		"name": "القمم الثلجية (ثلوج وجليد)", "base": 4.0, "hills": 10.0, "freq": 0.028, "trees": 90, "rocks": 95,
+		"sand": "9eb8c5", "ground": "d5e2e8", "high": "f3f5f5", "blocks": 0, "cover": 28,
+		"loot": ["rifle", "medkit", "armor", "shotgun"],
+		"houses": [Vector2(-38, -30), Vector2(-25, 35), Vector2(32, -40), Vector2(42, 30), Vector2(0, 0), Vector2(18, 8)],
+	},
+	"volcanic": {
+		"name": "الأرض البركانية (صخور داكنة)", "base": 3.0, "hills": 15.0, "freq": 0.034, "trees": 12, "rocks": 155,
+		"sand": "514b4a", "ground": "554b46", "high": "8a6254", "blocks": 0, "cover": 42,
+		"loot": ["rifle", "armor", "medkit", "shotgun"],
+		"houses": [Vector2(-40, -28), Vector2(-28, 38), Vector2(38, -38), Vector2(44, 30), Vector2(0, 0)],
+	},
+	"swamp": {
+		"name": "المستنقعات (أرض رطبة)", "base": 2.0, "hills": 3.5, "freq": 0.043, "trees": 185, "rocks": 30,
+		"sand": "68705a", "ground": "536b4b", "high": "77765b", "blocks": 0, "cover": 48,
+		"loot": ["shotgun", "medkit", "armor", "rifle"],
+		"houses": [Vector2(-42, -34), Vector2(-30, 34), Vector2(38, -36), Vector2(42, 32), Vector2(0, 0), Vector2(15, -16)],
+	},
+	"canyon": {
+		"name": "الأخاديد (تضاريس عميقة)", "base": 3.0, "hills": 18.0, "freq": 0.026, "trees": 18, "rocks": 145,
+		"sand": "b18b65", "ground": "93633f", "high": "c18b58", "blocks": 0, "cover": 32,
+		"loot": ["rifle", "rifle", "medkit", "armor"],
+		"houses": [Vector2(-45, -30), Vector2(-32, 38), Vector2(36, -42), Vector2(46, 28), Vector2(0, 0)],
+	},
+	"coast": {
+		"name": "الساحل (قرى وشواطئ)", "base": 2.5, "hills": 5.0, "freq": 0.019, "trees": 125, "rocks": 65,
+		"sand": "d8c18b", "ground": "668b61", "high": "89916b", "blocks": 0, "cover": 40,
+		"loot": ["rifle", "shotgun", "medkit", "armor"],
+		"houses": [Vector2(-42, -28), Vector2(-30, 35), Vector2(38, -36), Vector2(44, 30), Vector2(0, 0), Vector2(14, 12)],
+	},
+	"industrial": {
+		"name": "المنطقة الصناعية (مستودعات)", "base": 2.0, "hills": 1.0, "freq": 0.018, "trees": 8, "rocks": 8,
+		"sand": "77766b", "ground": "777b7c", "high": "92918a", "blocks": 1, "cover": 125,
+		"loot": ["rifle", "armor", "medkit", "shotgun"],
+		"houses": [Vector2(-48, -36), Vector2(-32, -36), Vector2(32, 36), Vector2(48, 36), Vector2(-42, 38), Vector2(42, -38)],
+	},
+	"forest": {
+		"name": "الغابة الكثيفة (أشجار مرتفعة)", "base": 3.0, "hills": 6.0, "freq": 0.024, "trees": 340, "rocks": 42,
+		"sand": "887b5e", "ground": "426b3e", "high": "65734b", "blocks": 0, "cover": 20,
+		"loot": ["shotgun", "medkit", "armor", "rifle"],
+		"houses": [Vector2(-42, -32), Vector2(-30, 35), Vector2(38, -38), Vector2(44, 30), Vector2(0, 0)],
+	},
+	"ruins": {
+		"name": "الأطلال القديمة (مبانٍ حجرية)", "base": 3.0, "hills": 7.0, "freq": 0.022, "trees": 45, "rocks": 105,
+		"sand": "b5a17a", "ground": "82765e", "high": "9b8b70", "blocks": 1, "cover": 75,
+		"loot": ["rifle", "shotgun", "medkit", "armor"],
+		"houses": [Vector2(-45, -32), Vector2(-30, 38), Vector2(38, -40), Vector2(45, 30), Vector2(0, 0), Vector2(18, 18)],
+	},
+	"savanna": {
+		"name": "السافانا (سهول مفتوحة)", "base": 3.0, "hills": 4.0, "freq": 0.017, "trees": 65, "rocks": 80,
+		"sand": "c6a66f", "ground": "9b9255", "high": "b4a66b", "blocks": 0, "cover": 30,
+		"loot": ["rifle", "rifle", "medkit", "armor"],
+		"houses": [Vector2(-42, -32), Vector2(-30, 35), Vector2(38, -38), Vector2(44, 30), Vector2(0, 0)],
+	}
 }
 
 var id := "island"
@@ -54,6 +114,7 @@ func build() -> void:
 	if config.blocks:
 		_build_blocks()
 	_build_cover()
+	_build_landmarks()
 	_build_nature()
 
 func _raw_height(x: float, z: float) -> float:
@@ -192,12 +253,88 @@ func _build_blocks() -> void:
 			blocks.append(Rect2(at - Vector2(3.5, 3.5), Vector2(7, 7)))
 
 ## صناديق وعربيات متروكة للاحتماء.
+func _build_vehicle(at: Vector3, paint: Color) -> void:
+	# مركبة بيئية مبسطة من أشكال ثلاثية الأبعاد مستقلة.
+	solid(at + Vector3.UP * 0.72, Vector3(3.8, 1.0, 1.85), paint)
+	solid(at + Vector3(0, 1.48, 0.05), Vector3(2.0, 0.65, 1.48), paint.darkened(0.22))
+	var glass := Color("273d49")
+	solid(at + Vector3(0, 1.5, -0.72), Vector3(1.45, 0.42, 0.035), glass)
+	solid(at + Vector3(0, 1.5, 0.82), Vector3(1.45, 0.42, 0.035), glass)
+	for x in [-1.25, 1.25]:
+		for z in [-0.92, 0.92]:
+			solid(at + Vector3(x, 0.42, z), Vector3(0.55, 0.62, 0.22), Color("202326"))
+	for x in [-1.45, 1.45]:
+		solid(at + Vector3(x, 0.82, -0.94), Vector3(0.32, 0.18, 0.08), Color("e5d6a0"))
+
 func _build_cover() -> void:
 	for at: Vector3 in _scatter(config.cover):
-		var car := _rng.randf() < 0.4
-		var dimensions := Vector3(3.6, 1.3, 1.8) if car else Vector3(1.4, 1.4, 1.4)
-		var color := Color.from_hsv(_rng.randf(), 0.5, 0.55) if car else Color("8c6b42")
-		solid(at + Vector3.UP * dimensions.y / 2.0, dimensions, color)
+		if _rng.randf() < 0.4:
+			_build_vehicle(at, Color.from_hsv(_rng.randf(), 0.5, 0.55))
+		else:
+			solid(at + Vector3.UP * 0.7, Vector3(1.4, 1.4, 1.4), Color("8c6b42"))
+
+## معالم بصرية خفيفة تمنح الخرائط الجديدة هوية واضحة.
+func _cylinder_prop(at: Vector3, radius: float, tall: float, color: Color) -> void:
+	var shape := CylinderMesh.new()
+	shape.top_radius = radius * 0.82
+	shape.bottom_radius = radius
+	shape.height = tall
+	shape.radial_segments = 10
+	shape.material = material(color)
+	var node := MeshInstance3D.new()
+	node.mesh = shape
+	node.position = at + Vector3.UP * tall * 0.5
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	add_child(node)
+
+func _build_landmarks() -> void:
+	match id:
+		"highlands":
+			for at: Vector2 in [Vector2(-24, -18), Vector2(28, 24), Vector2(-38, 35)]:
+				_cylinder_prop(Vector3(at.x, height(at.x, at.y), at.y), 2.0, 7.0, Color("77766f"))
+				_cylinder_prop(Vector3(at.x, height(at.x, at.y) + 7.0, at.y), 2.8, 1.0, Color("99958a"))
+		"snow":
+			for at: Vector2 in [Vector2(-28, -20), Vector2(30, 25), Vector2(-38, 32), Vector2(40, -34)]:
+				_cylinder_prop(Vector3(at.x, height(at.x, at.y), at.y), 1.3, 5.0, Color("a9cbd8"))
+		"volcanic":
+			for at: Vector2 in [Vector2(-28, -22), Vector2(30, 25), Vector2(-40, 32), Vector2(42, -34)]:
+				_cylinder_prop(Vector3(at.x, height(at.x, at.y), at.y), 2.2, 8.0, Color("383331"))
+		"swamp":
+			var pool_material := StandardMaterial3D.new()
+			pool_material.albedo_color = Color(0.18, 0.35, 0.30, 0.78)
+			pool_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			for at: Vector2 in [Vector2(-25, -20), Vector2(28, 24), Vector2(-42, 32)]:
+				var pool := CylinderMesh.new()
+				pool.top_radius = 7.0
+				pool.bottom_radius = 7.0
+				pool.height = 0.08
+				pool.radial_segments = 24
+				pool.material = pool_material
+				var water := MeshInstance3D.new()
+				water.mesh = pool
+				water.position = Vector3(at.x, height(at.x, at.y) + 0.08, at.y)
+				add_child(water)
+		"canyon":
+			for at: Vector2 in [Vector2(-30, -20), Vector2(30, 24), Vector2(-42, 34), Vector2(42, -34)]:
+				_cylinder_prop(Vector3(at.x, height(at.x, at.y), at.y), 3.0, 11.0, Color("925f43"))
+		"coast":
+			var at := Vector2(38, -34)
+			_cylinder_prop(Vector3(at.x, height(at.x, at.y), at.y), 2.2, 10.0, Color("e1d7bd"))
+			_cylinder_prop(Vector3(at.x, height(at.x, at.y) + 10.0, at.y), 1.5, 2.0, Color("b64b3d"))
+		"industrial":
+			for at: Vector2 in [Vector2(-25, -22), Vector2(28, 24), Vector2(-40, 32), Vector2(42, -34)]:
+				_cylinder_prop(Vector3(at.x, height(at.x, at.y), at.y), 4.0, 8.0, Color("777f83"))
+				_cylinder_prop(Vector3(at.x, height(at.x, at.y) + 8.0, at.y), 4.2, 0.35, Color("4b555a"))
+		"forest":
+			for at: Vector2 in [Vector2(-25, -20), Vector2(30, 25), Vector2(-40, 32)]:
+				_cylinder_prop(Vector3(at.x, height(at.x, at.y), at.y), 1.0, 6.0, Color("4c3828"))
+		"ruins":
+			for at: Vector2 in [Vector2(-25, -20), Vector2(28, 24), Vector2(-40, 32), Vector2(42, -34)]:
+				_cylinder_prop(Vector3(at.x, height(at.x, at.y), at.y), 1.4, 6.0, Color("a18e70"))
+				solid(Vector3(at.x, height(at.x, at.y) + 6.1, at.y), Vector3(5.0, 0.6, 1.5), Color("8c7b64"))
+		"savanna":
+			for at: Vector2 in [Vector2(-28, -22), Vector2(30, 25), Vector2(-40, 32), Vector2(42, -34)]:
+				_cylinder_prop(Vector3(at.x, height(at.x, at.y), at.y), 2.6, 3.0, Color("9b8764"))
 
 func _build_nature() -> void:
 	var trunk := CylinderMesh.new()
@@ -235,16 +372,39 @@ func _build_nature() -> void:
 
 func _scatter(amount: int) -> Array[Vector3]:
 	var found: Array[Vector3] = []
-	while found.size() < amount:
+	if amount <= 0:
+		return found
+	# Bound placement attempts: unusual terrain must never freeze map generation.
+	var max_attempts := maxi(amount * 90, 500)
+	var attempts := 0
+	while found.size() < amount and attempts < max_attempts:
+		attempts += 1
 		var x := _rng.randf_range(-85, 85)
 		var z := _rng.randf_range(-85, 85)
-		if not is_land(x, z):
+		if not is_land(x, z) or is_blocked(x, z, 2.0):
 			continue
-		var near_house := false
+		var candidate := Vector3(x, height(x, z), z)
+		var valid := true
 		for house: Vector2 in houses:
-			near_house = near_house or Vector2(x, z).distance_to(house) < 9.0
-		if not near_house and not is_blocked(x, z, 2.0):
-			found.append(Vector3(x, height(x, z), z))
+			if Vector2(x, z).distance_to(house) < 9.0:
+				valid = false
+				break
+		if not valid:
+			continue
+		for other: Vector3 in obstacles:
+			if candidate.distance_squared_to(other) < 9.0:
+				valid = false
+				break
+		if not valid:
+			continue
+		for other: Vector3 in found:
+			if candidate.distance_squared_to(other) < 9.0:
+				valid = false
+				break
+		if valid:
+			found.append(candidate)
+	if found.size() < amount:
+		push_warning("Map scatter limited: requested %d, placed %d." % [amount, found.size()])
 	obstacles.append_array(found)
 	return found
 

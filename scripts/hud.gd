@@ -38,9 +38,9 @@ func _process(delta: float) -> void:
 	var player: Node = game.player
 	var zone: Node = game.zone
 	var zone_text := "الدائرة تضيق" if zone.shrinking else "الدائرة تضيق بعد %d" % ceili(maxf(zone.timer, 0))
-	_left.text = "الأحياء: %d    قتلى: %d\n%s\nFPS %d" % [game.alive_count(), player.kills, zone_text, Engine.get_frames_per_second()]
-	_left.position = Vector2(size.x * 0.5 - 170, 8)
-	_left.size.x = 340
+	_left.text = "%s\nالأحياء: %d    قتلى: %d\n%s\nFPS %d" % [game.map.config.name, game.alive_count(), player.kills, zone_text, Engine.get_frames_per_second()]
+	_left.position = Vector2(size.x * 0.5 - 210, 8)
+	_left.size.x = 420
 	var gun_text := "بدون سلاح"
 	if player.current != "":
 		var gun: Dictionary = player.guns[player.current]

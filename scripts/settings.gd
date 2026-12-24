@@ -29,17 +29,29 @@ static func load_all() -> void:
 	var file := ConfigFile.new()
 	if file.load(PATH) != OK:
 		return
-	var saved: Dictionary = file.get_value("ui", "layout", {})
-	for id: String in saved:
-		if layout.has(id):
-			layout[id] = saved[id]
-	opacity = file.get_value("ui", "opacity", opacity)
-	sensitivity = file.get_value("play", "sensitivity", sensitivity)
-	volume = file.get_value("play", "volume", volume)
+	var saved_value: Variant = file.get_value("ui", "layout", {})
+	var saved: Dictionary = saved_value if saved_value is Dictionary else {}
+	for id: String in layout:
+		var entry: Variant = saved.get(id, layout[id])
+		if entry is Array and entry.size() >= 3:
+			layout[id] = [
+				clampf(float(entry[0]), 0.03, 0.97),
+				clampf(float(entry[1]), 0.05, 0.95),
+				clampf(float(entry[2]), 30.0, 150.0)
+			]
+	opacity = clampf(float(file.get_value("ui", "opacity", opacity)), 0.15, 1.0)
+	sensitivity = clampf(float(file.get_value("play", "sensitivity", sensitivity)), 0.3, 2.5)
+	volume = clampf(float(file.get_value("play", "volume", volume)), 0.0, 1.0)
 	shadows = file.get_value("play", "shadows", shadows)
-	difficulty = file.get_value("play", "difficulty", difficulty)
-	map_id = file.get_value("play", "map", map_id)
-	stats = file.get_value("stats", "totals", stats)
+	difficulty = clampi(int(file.get_value("play", "difficulty", difficulty)), 0, 2)
+	player_count = clampi(int(file.get_value("play", "players", player_count)), 10, 40)
+	if player_count not in [10, 20, 30, 40]:
+		player_count = 40
+	map_id = str(file.get_value("play", "map", map_id))
+	var saved_stats: Variant = file.get_value("stats", "totals", stats)
+	if saved_stats is Dictionary:
+		for key: String in stats:
+			stats[key] = maxi(0, int(saved_stats.get(key, stats[key])))
 
 static func save_all() -> void:
 	var file := ConfigFile.new()
@@ -48,7 +60,8 @@ static func save_all() -> void:
 	file.set_value("play", "sensitivity", sensitivity)
 	file.set_value("play", "volume", volume)
 	file.set_value("play", "shadows", shadows)
-	file.set_value("play", "difficulty", difficulty)
+	file.set_value("play", "difficulty", clampi(difficulty, 0, 2))
+	file.set_value("play", "players", player_count)
 	file.set_value("play", "map", map_id)
 	file.set_value("stats", "totals", stats)
 	file.save(PATH)

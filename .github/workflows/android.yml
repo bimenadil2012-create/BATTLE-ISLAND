@@ -1,8 +1,13 @@
 name: Build Android APK
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/**']
   workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -25,19 +30,43 @@ jobs:
           mkdir -p "$dir"
           unzip -q -j templates.tpz 'templates/android*' 'templates/version.txt' -d "$dir"
           rm godot.zip templates.tpz
-      - name: Configure Android signing (test key)
+      - name: Configure Android signing (temporary test key)
         run: |
+          key="$RUNNER_TEMP/debug.keystore"
+          keytool -genkeypair -noprompt -keystore "$key" -storepass android \
+            -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA -keysize 2048 -validity 10000
           mkdir -p "$HOME/.config/godot"
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' \
             "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-${GODOT_VERSION}.tres"
+      - name: Validate Android export configuration
+        run: python3 .github/scripts/validate_android_config.py
+      - name: Run headless gameplay and LAN protocol tests
+        run: |
+          "$RUNNER_TEMP/godot" --headless --import
+          "$RUNNER_TEMP/godot" --headless --path . --script res://tests/test_lan_session.gd
+          "$RUNNER_TEMP/godot" --headless --path . --script res://tests/test_lan_match_sync.gd
+          "$RUNNER_TEMP/godot" --headless --path . --script res://tests/test_lan_integration.gd -- host > "$RUNNER_TEMP/lan-host.log" 2>&1 &
+          host_pid=$!
+          trap 'kill "$host_pid" 2>/dev/null || true' EXIT
+          sleep 1
+          set +e
+          "$RUNNER_TEMP/godot" --headless --path . --script res://tests/test_lan_integration.gd -- client
+          client_status=$?
+          wait "$host_pid"
+          host_status=$?
+          set -e
+          cat "$RUNNER_TEMP/lan-host.log"
+          trap - EXIT
+          test "$client_status" -eq 0
+          test "$host_status" -eq 0
       - name: Export APK
         env:
-          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/keys/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ runner.temp }}/debug.keystore
           GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
           mkdir -p build
-          "$RUNNER_TEMP/godot" --headless --import
           "$RUNNER_TEMP/godot" --headless --export-debug Android build/battle-island.apk
           test -s build/battle-island.apk
       - uses: actions/upload-artifact@v4

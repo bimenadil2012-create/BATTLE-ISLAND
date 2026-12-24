@@ -92,12 +92,17 @@ func _physics_process(delta: float) -> void:
 	if not alive:
 		return
 	tick_timers(delta)
-	if _shot_queued or (controls and controls.firing):
+	var firing := _shot_queued or (controls and controls.firing)
+	var lan_client := LANSession.is_connected_to_session() and not LANSession.is_host()
+	if firing and not lan_client:
 		if fire_at(aim_point(), 0.0 if aiming else 0.012):
 			_shot_queued = false
 			game.hud.shot()
 		elif reload_left > 0.0:
 			_shot_queued = false
+	elif lan_client and firing:
+		# العميل يطلب الإطلاق فقط؛ المضيف يتحقق من الذخيرة والتصادم والضرر.
+		_shot_queued = false
 	if not is_on_floor():
 		velocity += get_gravity() * delta
 	if _jump_queued:
@@ -109,3 +114,6 @@ func _physics_process(delta: float) -> void:
 	velocity.x = direction.x * speed
 	velocity.z = direction.z * speed
 	move_and_slide()
+	if game and game.has_method("send_lan_input"):
+		game.send_lan_input(input, rotation.y, _head.rotation.x, firing)
+	animate_visual(delta, input.length() > 0.1)
