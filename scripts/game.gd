@@ -35,14 +35,41 @@ var _sounds: Array[AudioStreamPlayer3D] = []
 var _shot: AudioStreamWAV
 var _own_sound := AudioStreamPlayer.new()
 
+var _boot_layer: CanvasLayer
+var _boot_label: Label
+
+func _show_boot_status(message: String) -> void:
+	if _boot_layer == null:
+		_boot_layer = CanvasLayer.new()
+		_boot_layer.layer = 100
+		add_child(_boot_layer)
+		var shade := ColorRect.new()
+		shade.color = Color("101820")
+		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_boot_layer.add_child(shade)
+		_boot_label = Label.new()
+		_boot_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		_boot_label.position = Vector2(-300, -40)
+		_boot_label.size = Vector2(600, 80)
+		_boot_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_boot_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_boot_label.add_theme_font_size_override("font_size", 30)
+		_boot_label.add_theme_color_override("font_color", Color.WHITE)
+		_boot_layer.add_child(_boot_label)
+	_boot_label.text = message
+
 func _ready() -> void:
 	Settings.load_all()
+	_show_boot_status("BATTLE-ISLAND\\nجارٍ تجهيز المباراة...")
+	# امنح Android إطارًا لعرض شاشة التحميل قبل إنشاء العالم ثلاثي الأبعاد.
+	await get_tree().process_frame
 	# حماية من قيمة خريطة قديمة أو تالفة في ملف الإعدادات.
 	if not IslandMap.MAPS.has(Settings.map_id):
 		Settings.map_id = "island"
 	map = IslandMap.new()
 	map.id = Settings.map_id
 	add_child(map)
+	_show_boot_status("جارٍ إنشاء الخريطة...")
 	map.build()
 	_build_sky()
 	zone = Zone.new()
@@ -59,14 +86,28 @@ func _ready() -> void:
 		fighter_count = maxi(1, Settings.player_count - LANSession.peer_count())
 	elif LANSession.is_connected_to_session():
 		fighter_count = 1
+	_show_boot_status("جارٍ تجهيز اللاعبين...")
 	_spawn_fighters(fighter_count)
+	if player == null:
+		push_error("Match boot failed: the local player was not created.")
+		_to_menu()
+		return
 	_setup_lan_match()
+	_show_boot_status("جارٍ توزيع العناصر...")
 	_spawn_loot()
 	_layer.add_child(hud)
 	_layer.add_child(controls)
 	if player:
 		controls.looked.connect(player.look)
 	controls.action.connect(_on_action)
+	# تأكيد وجود كاميرا فعالة قبل إزالة شاشة التحميل.
+	if player and is_instance_valid(player.camera):
+		player.camera.make_current()
+	await get_tree().process_frame
+	if _boot_layer:
+		_boot_layer.queue_free()
+		_boot_layer = null
+		_boot_label = null
 
 func _spawn_points(amount: int) -> Array[Vector3]:
 	var points: Array[Vector3] = []
