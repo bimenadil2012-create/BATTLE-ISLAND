@@ -241,6 +241,7 @@ func _add_lan_remote_player(peer_id: int) -> void:
 	material.roughness = 0.8
 	mesh.material = material
 	mesh_instance.mesh = mesh
+	mesh_instance.position.y = 0.9
 	avatar.add_child(mesh_instance)
 	add_child(avatar)
 	avatar.global_position = player.global_position + Vector3(2.0 + _lan_remote_players.size(), 0.0, 2.0)
@@ -273,8 +274,14 @@ func _step_lan_sync(delta: float) -> void:
 		return
 	_lan_snapshot_timer = 0.0
 	var actors: Array = []
-	if player and player.alive:
-		actors.append({"id": 1, "position": player.global_position, "yaw": player.rotation.y, "health": player.health, "alive": true})
+	if player:
+		actors.append({"id": 1, "position": player.global_position, "yaw": player.rotation.y, "health": player.health, "alive": player.alive})
+	# Bots are simulated only by the host; snapshots let clients see their authoritative state.
+	for i in fighters.size():
+		var fighter: CharacterBody3D = fighters[i]
+		if fighter == player:
+			continue
+		actors.append({"id": 100 + i, "position": fighter.global_position, "yaw": fighter.rotation.y, "health": fighter.health, "alive": fighter.alive})
 	for peer_id in _lan_remote_players:
 		var avatar: Node3D = _lan_remote_players[peer_id]
 		actors.append({"id": int(peer_id), "position": avatar.global_position, "yaw": avatar.rotation.y, "health": 100.0, "alive": true})
@@ -301,10 +308,12 @@ func _on_lan_snapshot(snapshot: Dictionary) -> void:
 			material.albedo_color = Color("4b91d1")
 			mesh.material = material
 			mesh_instance.mesh = mesh
+			mesh_instance.position.y = 0.9
 			avatar.add_child(mesh_instance)
 			add_child(avatar)
 			_lan_remote_players[actor_id] = avatar
 		var remote: Node3D = _lan_remote_players[actor_id]
+		remote.visible = actor.alive
 		remote.global_position = remote.global_position.lerp(actor.position, 0.55)
 		remote.rotation.y = lerp_angle(remote.rotation.y, actor.yaw, 0.55)
 	var visible_ids: Dictionary = {}
