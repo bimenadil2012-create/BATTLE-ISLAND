@@ -235,7 +235,7 @@ func _add_lan_remote_player(peer_id: int) -> void:
 	if _lan_remote_players.has(peer_id):
 		return
 	# المضيف ينشئ شخصية قتالية حقيقية للعميل؛ لا يثق بحالة الصحة أو الإصابة من العميل.
-	var avatar: CharacterBody3D = Combatant.new()
+	var avatar = Combatant.new()
 	avatar.name = "RemotePlayer_%d" % peer_id
 	avatar.game = self
 	avatar.setup_body(Color("4b91d1"))
@@ -259,7 +259,8 @@ func _on_lan_peer_left(peer_id: int) -> void:
 func _on_lan_player_input(peer_id: int, movement: Vector2, yaw: float, pitch: float, firing: bool) -> void:
 	if not LANSession.is_host() or not _lan_remote_players.has(peer_id):
 		return
-	var avatar: CharacterBody3D = _lan_remote_players[peer_id]
+	var avatar = _lan_remote_players[peer_id]
+	avatar.tick_timers(get_physics_process_delta_time())
 	avatar.rotation.y = yaw
 	var direction := avatar.transform.basis * Vector3(movement.x, 0.0, movement.y)
 	var next_position := avatar.global_position + direction * 5.5 * get_physics_process_delta_time()
@@ -302,7 +303,13 @@ func _step_lan_sync(delta: float) -> void:
 		actors.append({"id": 100 + i, "position": fighter.global_position, "yaw": fighter.rotation.y, "health": fighter.health, "alive": fighter.alive})
 	for peer_id in _lan_remote_players:
 		var avatar: CharacterBody3D = _lan_remote_players[peer_id]
-		actors.append({"id": int(peer_id), "position": avatar.global_position, "yaw": avatar.rotation.y, "health": avatar.health, "alive": avatar.alive})
+		var actor_state := {"id": int(peer_id), "position": avatar.global_position, "yaw": avatar.rotation.y, "health": avatar.health, "alive": avatar.alive}
+		if avatar.current != "" and avatar.guns.has(avatar.current):
+			var ammo: Dictionary = avatar.guns[avatar.current]
+			actor_state["weapon"] = avatar.current
+			actor_state["mag"] = int(ammo.mag)
+			actor_state["reserve"] = int(ammo.reserve)
+		actors.append(actor_state)
 	_lan_sync.broadcast_snapshot(actors)
 
 func _on_lan_world_state(state: Dictionary) -> void:
@@ -313,11 +320,18 @@ func _on_lan_snapshot(snapshot: Dictionary) -> void:
 	if LANSession.is_host():
 		return
 	var local_id := LANSession.local_peer_id()
+	_lan_alive_count = 0
+	for actor: Dictionary in snapshot.actors:
+		if actor.alive:
+			_lan_alive_count += 1
 	for actor: Dictionary in snapshot.actors:
 		var actor_id: int = actor.id
 		if actor_id == local_id:
 			if player:
 				player.health = actor.health
+				if actor.has("weapon") and player.guns.has(actor.weapon):
+					player.guns[actor.weapon].mag = int(actor.mag)
+					player.guns[actor.weapon].reserve = int(actor.reserve)
 				if not actor.alive and player.alive:
 					player.alive = false
 					player.visible = false
@@ -356,9 +370,16 @@ func _on_lan_snapshot(snapshot: Dictionary) -> void:
 
 
 func damage_scale(shooter: Node, victim: Object) -> float:
-	return BOT_DAMAGE[Settings.difficulty] if victim == player and shooter != player else 1.0
+	# اللاعب البشري المتصل لا يخضع لمعامل ضرر الـBots.
+	if shooter == player or _lan_remote_players.values().has(shooter):
+		return 1.0
+	return BOT_DAMAGE[Settings.difficulty] if victim == player else 1.0
+
+var _lan_alive_count := -1
 
 func alive_count() -> int:
+	if LANSession.is_connected_to_session() and not LANSession.is_host() and _lan_alive_count >= 0:
+		return _lan_alive_count
 	var count := 0
 	for fighter in fighters:
 		count += int(fighter.alive)
@@ -378,7 +399,8 @@ func _physics_process(delta: float) -> void:
 	for fighter in fighters:
 		if not fighter.alive:
 			continue
-		if zone.flat_distance(fighter.global_position) > zone.radius:
+		if (not LANSession.is_connected_to_session() or LANSession.is_host()) \
+				and zone.flat_distance(fighter.global_position) > zone.radius:
 			fighter.take_damage(zone.damage * 0.25, null)
 		# حماية من السقوط خارج العالم.
 		if fighter.global_position.y < -12.0:
