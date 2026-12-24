@@ -221,6 +221,9 @@ func _setup_lan_match() -> void:
 	add_child(_lan_sync)
 	_lan_sync.player_input_received.connect(_on_lan_player_input)
 	_lan_sync.snapshot_received.connect(_on_lan_snapshot)
+	_lan_sync.world_state_received.connect(_on_lan_world_state)
+	if not LANSession.is_host():
+		zone.network_driven = true
 	if LANSession.is_host():
 		LANSession.peer_joined.connect(_on_lan_peer_joined)
 		LANSession.peer_left.connect(_on_lan_peer_left)
@@ -266,9 +269,22 @@ func _on_lan_player_input(peer_id: int, movement: Vector2, yaw: float, _pitch: f
 	avatar.global_position += direction * 5.5 * get_physics_process_delta_time()
 	avatar.global_position.y = map.height(avatar.global_position.x, avatar.global_position.z) + 0.9
 
+var _world_snapshot_timer := 0.0
+
 func _step_lan_sync(delta: float) -> void:
 	if _lan_sync == null or not LANSession.is_host():
 		return
+	_world_snapshot_timer += delta
+	if _world_snapshot_timer >= 0.2:
+		_world_snapshot_timer = 0.0
+		_lan_sync.broadcast_world_state({
+			"radius": zone.radius,
+			"centre": zone.centre,
+			"phase": zone.phase,
+			"timer": zone.timer,
+			"shrinking": zone.shrinking,
+			"damage": zone.damage
+		})
 	_lan_snapshot_timer += delta
 	if _lan_snapshot_timer < 0.066:
 		return
@@ -286,6 +302,10 @@ func _step_lan_sync(delta: float) -> void:
 		var avatar: Node3D = _lan_remote_players[peer_id]
 		actors.append({"id": int(peer_id), "position": avatar.global_position, "yaw": avatar.rotation.y, "health": 100.0, "alive": true})
 	_lan_sync.broadcast_snapshot(actors)
+
+func _on_lan_world_state(state: Dictionary) -> void:
+	if not LANSession.is_host() and zone:
+		zone.apply_network_state(state)
 
 func _on_lan_snapshot(snapshot: Dictionary) -> void:
 	if LANSession.is_host():

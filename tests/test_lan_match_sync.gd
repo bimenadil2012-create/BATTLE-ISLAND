@@ -63,5 +63,30 @@ func _initialize() -> void:
 		quit(1)
 		return
 
+	var valid_world := {"tick": 1, "zone": {
+		"radius": 55.0, "centre": Vector2.ZERO, "phase": 0,
+		"timer": 45.0, "shrinking": false, "damage": 1.0
+	}}
+	if not LanMatchSync.is_valid_world_state(valid_world) or not LanMatchSync.is_newer_world_state(valid_world, 0):
+		push_error("A valid authoritative zone state was rejected")
+		quit(1)
+		return
+	if LanMatchSync.is_newer_world_state(valid_world, 1):
+		push_error("A duplicate zone state tick was accepted")
+		quit(1)
+		return
+	var invalid_zone := valid_world.duplicate(true)
+	invalid_zone.zone.radius = 900.0
+	if LanMatchSync.is_valid_world_state(invalid_zone):
+		push_error("An out-of-range safe-zone radius was accepted")
+		quit(1)
+		return
+	invalid_zone = valid_world.duplicate(true)
+	invalid_zone.zone.phase = 99
+	if LanMatchSync.is_valid_world_state(invalid_zone):
+		push_error("An invalid safe-zone phase was accepted")
+		quit(1)
+		return
+
 	print("LAN match protocol validation tests passed")
 	quit(0)

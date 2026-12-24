@@ -18,6 +18,7 @@ var _from_radius := 100.0
 var _from_centre := Vector2.ZERO
 var _next_radius := 55.0
 var _next_centre := Vector2.ZERO
+var network_driven := false
 var _wall := MeshInstance3D.new()
 
 func start(count: int) -> void:
@@ -49,7 +50,7 @@ func _plan() -> void:
 	_next_centre = centre + Vector2.from_angle(randf() * TAU) * randf() * minf(room, 20.0)
 
 func step(delta: float) -> void:
-	if phase >= PHASES.size():
+	if network_driven or phase >= PHASES.size():
 		return
 	timer -= delta
 	if shrinking:
@@ -75,6 +76,18 @@ func step(delta: float) -> void:
 func _apply() -> void:
 	_wall.position = Vector3(centre.x, 10, centre.y)
 	_wall.scale = Vector3(maxf(radius, 0.1), 1, maxf(radius, 0.1))
+
+## يطبق العميل حالة الدائرة الموثوقة التي أرسلها المضيف.
+func apply_network_state(state: Dictionary) -> void:
+	if not network_driven:
+		return
+	radius = float(state.radius)
+	centre = state.centre
+	phase = int(state.phase)
+	timer = float(state.timer)
+	shrinking = state.shrinking
+	damage = float(state.damage)
+	_apply()
 
 func flat_distance(at: Vector3) -> float:
 	return Vector2(at.x, at.z).distance_to(centre)
