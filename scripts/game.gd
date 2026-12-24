@@ -297,7 +297,7 @@ func _step_lan_sync(delta: float) -> void:
 		})
 	if _loot_state_dirty:
 		var loot_state: Array = []
-		for item: Node3D in loot:
+		for item in loot:
 			loot_state.append({"id": item.network_id, "kind": item.kind, "position": item.global_position})
 		_lan_sync.broadcast_loot_state(loot_state)
 		_loot_state_dirty = false
@@ -352,7 +352,7 @@ func _on_lan_loot_state(items: Array) -> void:
 				loot.erase(old_item)
 				old_item.queue_free()
 	for entry: Dictionary in items:
-		var found: Node3D = null
+		var found: Loot = null
 		for current_item in loot:
 			if current_item.network_id == int(entry.id):
 				found = current_item
@@ -505,6 +505,8 @@ func _lan_actor_id(actor: Node) -> int:
 	for peer_id in _lan_remote_players:
 		if _lan_remote_players[peer_id] == actor:
 			return int(peer_id)
+	if actor == null:
+		return 0
 	return 100 + fighters.find(actor)
 
 func _on_lan_match_result(result: Dictionary) -> void:

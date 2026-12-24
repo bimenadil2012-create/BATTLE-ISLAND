@@ -46,6 +46,18 @@ func _initialize() -> void:
 		push_error("Out-of-range health was accepted")
 		quit(1)
 		return
+	var invalid_inventory := valid_actor.duplicate(true)
+	invalid_inventory["armor"] = 140.0
+	if LanMatchSync.is_valid_snapshot({"tick": 6, "actors": [invalid_inventory]}):
+		push_error("Out-of-range armor was accepted")
+		quit(1)
+		return
+	invalid_inventory = valid_actor.duplicate(true)
+	invalid_inventory["medkits"] = 99
+	if LanMatchSync.is_valid_snapshot({"tick": 7, "actors": [invalid_inventory]}):
+		push_error("Out-of-range medkit count was accepted")
+		quit(1)
+		return
 
 	var invalid_position := valid_actor.duplicate(true)
 	invalid_position.position = Vector3(10001.0, 0.0, 0.0)
