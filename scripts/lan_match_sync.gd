@@ -11,6 +11,10 @@ signal match_result_received(result: Dictionary)
 const MAX_ACTORS := 64
 const MAX_COORDINATE := 10000.0
 const MAX_HEALTH := 100.0
+## الحد الأدنى بين حزم حركة العميل لتقليل الإغراق دون خفض سلاسة اللعب.
+const MIN_INPUT_INTERVAL_MS := 25
+
+var _last_input_ms: Dictionary = {}
 
 var _server_tick := 0
 var _last_received_tick := 0
@@ -46,12 +50,27 @@ static func is_valid_player_action(action: String) -> bool:
 	return ["reload", "heal", "switch"].has(action)
 
 ## يستقبل الخادم مدخلات العميل فقط.
+## يقبل حزم الحركة بمعدل أقصى 40 حزمة/ثانية لكل عميل.
+## now_ms وسيط صريح حتى يمكن اختبار الحد الزمني دون شبكة فعلية.
+func _accept_input(peer_id: int, now_ms: int) -> bool:
+	if peer_id <= 1 or now_ms < 0:
+		return false
+	if _last_input_ms.has(peer_id):
+		var elapsed_ms := now_ms - int(_last_input_ms[peer_id])
+		if elapsed_ms < MIN_INPUT_INTERVAL_MS:
+			return false
+	_last_input_ms[peer_id] = now_ms
+	# منع نمو الذاكرة بلا حد عند تغيّر اتصالات العملاء.
+	if _last_input_ms.size() > MAX_ACTORS:
+		_last_input_ms.erase(_last_input_ms.keys()[0])
+	return true
+
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func _submit_player_input(movement: Vector2, yaw: float, pitch: float, firing: bool) -> void:
 	if not multiplayer.is_server() or not _valid_input(movement, yaw, pitch):
 		return
 	var sender := multiplayer.get_remote_sender_id()
-	if sender <= 1:
+	if not _accept_input(sender, Time.get_ticks_msec()):
 		return
 	player_input_received.emit(sender, movement.limit_length(1.0), wrapf(yaw, -PI, PI), clampf(pitch, -1.3, 1.2), firing)
 

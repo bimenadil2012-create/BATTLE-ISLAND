@@ -66,6 +66,25 @@ func _initialize() -> void:
 		quit(1)
 		return
 
+	var input_limiter := LanMatchSync.new()
+	if not input_limiter._accept_input(2, 1000):
+		push_error("The first client input packet was rejected")
+		quit(1)
+		return
+	if input_limiter._accept_input(2, 1010):
+		push_error("Client input rate limit did not reject a rapid packet")
+		quit(1)
+		return
+	if not input_limiter._accept_input(2, 1025):
+		push_error("Client input rate limit rejected a packet after 25 ms")
+		quit(1)
+		return
+	if input_limiter._accept_input(1, 1100) or input_limiter._accept_input(3, -1):
+		push_error("Client input limiter accepted an invalid peer or timestamp")
+		quit(1)
+		return
+	input_limiter.free()
+
 	if not LanMatchSync._valid_input(Vector2(0.5, -0.5), 0.2, 0.1):
 		push_error("Valid player input was rejected")
 		quit(1)
