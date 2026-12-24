@@ -170,16 +170,13 @@ func send_match_result(peer_id: int, result: Dictionary) -> void:
 	_receive_match_result.rpc_id(peer_id, result)
 
 func broadcast_match_result(result: Dictionary) -> void:
-	print("LAN DEBUG broadcast result server=", multiplayer.is_server(), " valid=", is_valid_match_result(result), " peers=", multiplayer.get_peers())
 	if not multiplayer.is_server() or not is_valid_match_result(result):
 		return
 	for peer_id in multiplayer.get_peers():
-		print("LAN DEBUG send result to ", peer_id)
 		_receive_match_result.rpc_id(peer_id, result)
 
 @rpc("authority", "call_remote", "reliable")
 func _receive_match_result(result: Dictionary) -> void:
-	print("LAN DEBUG receive result server=", multiplayer.is_server(), " valid=", is_valid_match_result(result), " data=", result)
 	if multiplayer.is_server() or not is_valid_match_result(result):
 		return
 	match_result_received.emit(result)
@@ -190,7 +187,7 @@ static func is_valid_match_result(result: Dictionary) -> bool:
 	if result.kind == "eliminated":
 		return result.has("place") and result.place is int and result.place >= 2 and result.place <= 64
 	if result.kind == "finished":
-		return result.has("winner_id") and result.winner_id is int and result.winner_id >= 0 and result.winner_id <= 10000
+		return result.has("winner_id") and result.winner_id is int and result.winner_id >= 0 and result.winner_id <= 2147483647
 	return false
 
 static func _valid_input(movement: Vector2, yaw: float, pitch: float) -> bool:
