@@ -57,7 +57,7 @@ func _ready() -> void:
 	controls = TouchControls.new()
 	var fighter_count := Settings.player_count
 	if LANSession.is_host():
-		fighter_count = maxi(1, Settings.player_count - LANSession.peer_count())
+		fighter_count = maxi(1, LANSession.bots_needed(Settings.player_count, LANSession.peer_count()))
 	elif LANSession.is_connected_to_session():
 		fighter_count = 1
 	_spawn_fighters(fighter_count)
@@ -253,9 +253,36 @@ func _add_lan_remote_player(peer_id: int) -> void:
 	fighters.append(avatar)
 
 func _on_lan_peer_joined(peer_id: int) -> void:
-	if LANSession.is_host():
-		_add_lan_remote_player(peer_id)
-		_loot_state_dirty = true
+	if not LANSession.is_host():
+		return
+	# عند دخول لاعب أثناء المباراة، يستبدل المضيف أحد الـBots حتى لا يتجاوز العدد المختار.
+	if fighters.size() >= Settings.player_count and not _remove_bot_for_join():
+		multiplayer.multiplayer_peer.disconnect_peer(peer_id)
+		return
+	_add_lan_remote_player(peer_id)
+	_loot_state_dirty = true
+
+func _remove_bot_for_join() -> bool:
+	for fighter in fighters:
+		if fighter != player and fighter.get_script() == Bot:
+			fighters.erase(fighter)
+			fighter.queue_free()
+			return true
+	return false
+
+func _spawn_replacement_bot() -> void:
+	if fighters.size() >= Settings.player_count:
+		return
+	var points := _spawn_points(1)
+	if points.is_empty():
+		return
+	var bot: CharacterBody3D = Bot.new()
+	bot.game = self
+	bot.level = Settings.difficulty
+	bot.position = points[0]
+	add_child(bot)
+	bot.give_gun("pistol", 36)
+	fighters.append(bot)
 
 func _on_lan_peer_left(peer_id: int) -> void:
 	if _lan_remote_players.has(peer_id):
@@ -263,6 +290,7 @@ func _on_lan_peer_left(peer_id: int) -> void:
 		fighters.erase(avatar)
 		avatar.queue_free()
 		_lan_remote_players.erase(peer_id)
+		_spawn_replacement_bot()
 
 func _on_lan_player_action(peer_id: int, action: String) -> void:
 	if not LANSession.is_host() or not _lan_remote_players.has(peer_id):

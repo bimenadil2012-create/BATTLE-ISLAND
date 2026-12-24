@@ -92,6 +92,11 @@ func local_peer_id() -> int:
 		return 0
 	return multiplayer.get_unique_id()
 
+static func bots_needed(total_players: int, connected_clients: int) -> int:
+	if total_players < 1 or connected_clients < 0:
+		return 0
+	return maxi(0, total_players - connected_clients - 1)
+
 func peer_count() -> int:
 	if _peer == null:
 		return 0

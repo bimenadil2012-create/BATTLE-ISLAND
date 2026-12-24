@@ -47,6 +47,16 @@ func _run() -> void:
 		session.close()
 		quit(1)
 		return
+	if LanSession.bots_needed(40, 8) != 31 or LanSession.bots_needed(10, 0) != 9 or LanSession.bots_needed(10, 8) != 1:
+		push_error("LAN bot count did not account for the host and connected clients")
+		session.close()
+		quit(1)
+		return
+	if LanSession.bots_needed(0, 2) != 0 or LanSession.bots_needed(10, -1) != 0:
+		push_error("LAN bot count accepted invalid inputs")
+		session.close()
+		quit(1)
+		return
 
 	session.close()
 	if session.is_host() or session.local_peer_id() != 0 or session.peer_count() != 0:
